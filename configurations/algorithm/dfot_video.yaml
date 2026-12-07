@@ -1,0 +1,53 @@
+defaults:
+  - base_pytorch_algo
+  - backbone: u_vit3d_pose
+
+x_shape: ${dataset.observation_shape}
+max_frames: ${dataset.max_frames}
+n_frames: ${dataset.n_frames}
+frame_skip: ${dataset.frame_skip}
+context_frames: ${dataset.context_length}
+data_mean: ${dataset.data_mean}
+data_std: ${dataset.data_std}
+external_cond_dim: ${dataset.external_cond_dim}
+external_cond_stack: ${dataset.external_cond_stack}
+external_cond_processing: ${dataset.external_cond_processing}
+is_full_sequence: false
+chunk_size: -1
+scheduling_matrix: full_sequence
+
+diffusion:
+  is_continuous: False
+  timesteps: 1000
+  beta_schedule: cosine
+  schedule_fn_kwargs:
+    shift: 1.0
+  use_causal_mask: False
+  clip_noise: 20.0
+  objective: pred_v
+  sampling_timesteps: 50
+  ddim_sampling_eta: 0.0
+  # (For full sequence diffusion)
+  reconstruction_guidance: 0.0
+
+checkpoint:
+  strict: True
+
+tasks:
+  prediction:
+    enabled: True
+    history_guidance:
+      name: conditional
+    keyframe_density: null
+    sliding_context_len: null
+  interpolation:
+    enabled: False
+    history_guidance:
+      name: conditional
+    max_batch_size: null
+
+logging:
+  deterministic: 0
+  max_num_videos: 8
+  sanity_generation: False
+  raw_dir: null

@@ -1,0 +1,48 @@
+name: Deploy project page
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Restore project videos and README previews
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download website-media-v1 --repo "$GITHUB_REPOSITORY" --pattern website-media.zip
+          echo '8e22305c9b14558272ee6baae02c5ce00945b1b5f1081f0882564f298e196b89  website-media.zip' | sha256sum --check
+          unzip -q website-media.zip -d docs
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: docs
+          include-hidden-files: true
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy project page
+        id: deployment
+        uses: actions/deploy-pages@v5

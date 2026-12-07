@@ -1,0 +1,34 @@
+# Lightning Trainer options: https://lightning.ai/docs/pytorch/stable/common/trainer.html
+
+defaults:
+  - base_exp
+
+tasks: [validation]
+num_nodes: 1
+
+validation:
+  precision: 16-mixed
+  compile: False
+  batch_size: 1
+  limit_batch: null
+  data:
+    num_workers: 0
+    shuffle: False
+  inference_mode: True
+
+test:
+  precision: 16-mixed
+  compile: False
+  batch_size: 1
+  limit_batch: null
+  data:
+    num_workers: 0
+    shuffle: False
+  inference_mode: True
+
+find_unused_parameters: False
+reload_dataloaders_every_n_epochs: 0
+ema:
+  enable: False
+  decay: 0.9999
+  validate_original_weights: False

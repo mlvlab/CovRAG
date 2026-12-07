@@ -1,0 +1,15 @@
+defaults:
+  - experiment: video_generation
+  - dataset: realestate10k
+  - algorithm: dfot_video_pose
+  - recipe_common: inference
+  - recipe: ${dataset}_infer
+  - _self_
+
+debug: false
+
+wandb:
+  entity: null # only required for online logging
+  project: covrag
+  mode: offline
+  log_model: false

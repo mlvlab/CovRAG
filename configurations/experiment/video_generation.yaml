@@ -1,0 +1,8 @@
+defaults:
+  - base_pytorch_exp
+
+validation:
+  limit_batch: 1
+
+test:
+  limit_batch: 1

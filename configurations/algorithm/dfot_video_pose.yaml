@@ -1,0 +1,7 @@
+defaults:
+  - dfot_video
+
+camera_pose_conditioning:
+  normalize_by: first # first, mean
+  bound: null # float to scale the camera positions to [-bound, bound]^3
+  type: ray_encoding # global (flattened extrinsics), ray (per-pixel origin and direction), ray_encoding (ray mapped to high-dimensional space), plucker (ray in Plücker coordinates)

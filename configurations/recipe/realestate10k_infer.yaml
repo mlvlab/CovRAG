@@ -1,0 +1,13 @@
+# @package _global_
+dataset:
+  context_length: 1
+  frame_skip: 5
+  n_frames: 41
+  loop_closing_augmentation: true
+  loop_closing_augmentation_version: 1
+algorithm:
+  tasks:
+    prediction:
+      sliding_context_len: 5
+  logging:
+    gt_border_width: 0

@@ -1,0 +1,49 @@
+# @package _global_
+dataset:
+  num_eval_videos: 768
+algorithm:
+  chunk_size: 1
+  memory_condition_length: 2
+  mask_memory_external_conditions: false
+  retrieval_model_name: coverage_maximization
+  diffusion:
+    is_continuous: true
+    precond_scale: 0.125
+    beta_schedule: cosine_simple_diffusion
+    schedule_fn_kwargs:
+      shifted: 0.125
+      interpolated: false
+  coverage_gain_threshold: 0
+  vggt_input_window: 10
+  save_retrieval_info: true
+  backbone:
+    channels: [128, 256, 576, 1152]
+    num_updown_blocks: [3, 3, 6]
+    num_mid_blocks: 20
+    num_heads: 9
+    use_checkpointing: [false, false, false, true]
+    memory_condition_length: 2
+    use_fourier_noise_embedding: true
+  tasks:
+    prediction:
+      keyframe_density: 1
+      history_guidance:
+        name: stabilized_vanilla
+        guidance_scale: 1.0
+        stabilization_level: 0.02
+    interpolation:
+      max_batch_size: 4
+      history_guidance:
+        name: vanilla
+        guidance_scale: 1.5
+  logging:
+    deterministic: 0
+    max_num_videos: 1
+experiment:
+  tasks: [validation]
+  validation:
+    batch_size: 1
+    limit_batch: 1
+    data:
+      shuffle: false
+release_inference: true

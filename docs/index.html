@@ -1,0 +1,1426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Retrieve What's Missing: CovRAG (NeurIPS 2026)</title>
+  <meta name="description" content="CovRAG: coverage-maximizing memory retrieval for 3D-consistent long autoregressive video generation. Target-view coverage maps from a pretrained 3D prior, residual coverage gain for complementary frame selection, and sliding-window depth caching. NeurIPS 2026.">
+  <meta property="og:title" content="Retrieve What's Missing: Coverage-Maximizing Retrieval for Consistent Long Video Generation">
+  <meta property="og:description" content="CovRAG retrieves the past frames that cover what the temporal context cannot see. NeurIPS 2026.">
+  <meta property="og:url" content="https://mlv.kaist.ac.kr/CovRAG/">
+  <meta property="og:image" content="https://mlv.kaist.ac.kr/CovRAG/static/figures/og_card.jpg?v=1181a509ea54">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="CovRAG (NeurIPS 2026). Generated views of a living room, terrace, covered walkway, park and pool deck.">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://mlv.kaist.ac.kr/CovRAG/static/figures/og_card.jpg?v=1181a509ea54">
+  <meta name="twitter:image:alt" content="CovRAG (NeurIPS 2026). Generated views of a living room, terrace, covered walkway, park and pool deck.">
+  <link rel="canonical" href="https://mlv.kaist.ac.kr/CovRAG/">
+  <meta name="theme-color" content="#7b1e2e">
+  <link rel="icon" type="image/png" href="static/logos/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=STIX+Two+Text:ital,wght@0,400;0,600;0,700;1,400;1,600&family=Source+Sans+3:wght@400;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+  <style>
+    :root{
+      --paper:#fbf8f3;        /* ivory page */
+      --paper-2:#f3ede4;      /* alternate band */
+      --ink:#1e1916;
+      --ink-2:#3d332d;        /* body text */
+      --muted:#7a6c63;
+      --rule:#e2d8cc;
+      --rule-2:#cdbfae;
+      --wine:#7b1e2e;         /* burgundy: primary */
+      --wine-d:#5a1420;
+      --wine-l:#f5e6e4;
+      --ember:#d4561f;        /* orange: accent, used sparingly */
+      --ember-l:#fbece2;
+      --night:#1c1412;        /* video band */
+      --serif:'STIX Two Text','Times New Roman',Times,serif;
+      --sans:'Source Sans 3','Helvetica Neue',Arial,sans-serif;
+      --mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+      --maxw:1160px;
+    }
+    *{box-sizing:border-box;}
+    html{scroll-behavior:smooth;}
+    body{margin:0;background:var(--paper);color:var(--ink-2);font-family:var(--sans);font-size:18px;line-height:1.65;
+      -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;}
+    a{color:var(--wine);text-decoration:none;}
+    a:hover{text-decoration:underline;text-underline-offset:3px;}
+    a:focus-visible,button:focus-visible{outline:2px solid var(--ember);outline-offset:3px;}
+    .wrap{max-width:var(--maxw);margin:0 auto;padding:0 32px;}
+    img{max-width:100%;}
+
+    /* ---------- top bar ---------- */
+    nav.top{position:sticky;top:0;z-index:50;background:rgba(251,248,243,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--rule);}
+    nav.top .wrap{display:flex;align-items:center;justify-content:space-between;height:58px;}
+    nav.top .lab img{height:30px;width:auto;display:block;}
+    nav.top .links{display:flex;gap:26px;font-family:var(--mono);font-size:.74rem;letter-spacing:.12em;text-transform:uppercase;}
+    nav.top .links a{color:var(--muted);}
+    nav.top .links a:hover{color:var(--wine);text-decoration:none;}
+    nav.top .links a{position:relative;transition:color .2s ease;}
+    nav.top .links a::after{content:"";position:absolute;left:0;right:.12em;bottom:-7px;height:2px;background:var(--wine);transform:scaleX(0);transform-origin:left;transition:transform .25s ease;}
+    nav.top .links a.on{color:var(--wine);}
+    nav.top .links a.on::after{transform:scaleX(1);}
+    @media(max-width:800px){nav.top .links{display:none;}}
+
+    /* ---------- hero ---------- */
+    header.hero{padding:76px 0 64px;text-align:center;border-bottom:1px solid var(--rule);
+      background:radial-gradient(900px 340px at 50% 0%,#f6ece2 0%,rgba(251,248,243,0) 72%);}
+    .venue{display:inline-flex;align-items:flex-end;gap:12px;margin-bottom:10px;}
+    .venue img{height:38px;width:auto;}
+    .venue .v{font-family:var(--serif);font-size:1.5rem;font-weight:600;color:var(--ink);letter-spacing:.005em;line-height:1;margin-bottom:1px;}
+    .venue-sub{font-family:var(--mono);font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:0 0 34px;}
+    h1.title{font-family:var(--serif);font-weight:600;color:var(--ink);font-size:clamp(1.7rem,4.6vw,3.15rem);line-height:1.14;
+      letter-spacing:-.005em;margin:0 auto;max-width:980px;}
+    h1.title .lead{color:var(--wine);font-style:italic;font-weight:600;}
+    .orn{display:flex;align-items:center;justify-content:center;gap:12px;margin:30px auto 26px;color:var(--rule-2);}
+    .orn::before,.orn::after{content:"";width:70px;height:1px;background:var(--rule-2);}
+    .orn i{width:7px;height:7px;background:var(--ember);transform:rotate(45deg);display:block;}
+    .authors{font-size:1.14rem;line-height:2;max-width:860px;margin:0 auto;}
+    .authors .au{white-space:nowrap;margin:0 9px;color:var(--ink);font-weight:600;}
+    .authors a.au{border-bottom:1px solid var(--rule-2);}
+    .authors a.au:hover{color:var(--wine);border-color:var(--wine);text-decoration:none;}
+    .authors sup,.affil sup,.notes sup{color:var(--wine);font-weight:700;font-size:.72em;margin-left:1px;}
+    .affil{margin:10px 0 2px;color:var(--ink-2);font-size:1.02rem;display:flex;gap:26px;justify-content:center;flex-wrap:wrap;}
+    .notes{color:var(--muted);font-size:.9rem;}
+    .buttons{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin-top:34px;}
+    .btn{display:inline-flex;align-items:center;justify-content:center;width:min(11rem,100%);gap:10px;font-family:var(--sans);font-weight:600;font-size:1rem;letter-spacing:.01em;
+      padding:12px 24px;border-radius:3px;border:1px solid var(--wine);background:var(--wine);color:#fff;transition:background .15s,transform .15s;}
+    .btn:hover{background:var(--wine-d);text-decoration:none;transform:translateY(-1px);}
+    .teaser-link{margin:14px 0 0;font-size:1rem;}
+
+    /* ---------- video band ---------- */
+    .film{padding:56px 0 8px;}
+    .film video{width:100%;max-width:1080px;aspect-ratio:16/9;display:block;margin:0 auto;background:#fff;border:1px solid var(--rule);
+      box-shadow:0 1px 2px rgba(60,30,20,.05),0 14px 40px rgba(60,30,20,.08);}
+    .film .cap{max-width:1080px;margin:12px auto 0;display:flex;justify-content:space-between;font-family:var(--mono);font-size:.72rem;
+      letter-spacing:.12em;text-transform:uppercase;color:var(--muted);}
+
+    /* ---------- numbered sections ---------- */
+    section.sec{padding:84px 0;border-bottom:1px solid var(--rule);}
+    section.sec.band{background:var(--paper-2);}
+    section[id]{scroll-margin-top:64px;}
+    .grid{display:grid;grid-template-columns:210px minmax(0,1fr);column-gap:56px;}
+    .rail{position:relative;}
+    .rail .in{position:sticky;top:96px;}
+    .rail .no{display:block;font-family:var(--mono);font-size:.78rem;letter-spacing:.16em;color:var(--ember);margin-bottom:8px;}
+    .rail h2{font-family:var(--serif);font-weight:600;font-size:1.9rem;line-height:1.15;color:var(--ink);margin:0;padding-top:12px;border-top:2px solid var(--wine);}
+    .body > *:first-child{margin-top:0;}
+    .wide{grid-column:1 / -1;margin-top:44px;}
+    @media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr);}.rail .in{position:static;margin-bottom:22px;}.rail h2{display:inline-block;padding-right:26px;}}
+    .lead-p{font-family:var(--serif);font-size:1.42rem;line-height:1.45;color:var(--ink);margin:0 0 18px;}
+    .body p{margin:0 0 16px;}
+    .abstract p{text-align:justify;hyphens:auto;}
+    .abstract b,.body b{color:var(--ink);font-weight:600;}
+    h3.h{font-family:var(--serif);font-weight:600;font-size:1.42rem;color:var(--ink);margin:0 0 6px;}
+    .h-sub{color:var(--muted);margin:0 0 20px;font-size:1rem;}
+
+    /* ---------- figures ---------- */
+    figure{margin:0;}
+    .frame{background:#fff;border:1px solid var(--rule);padding:18px;}
+    .frame img,.frame video{width:100%;height:auto;display:block;}
+    figcaption{font-size:.94rem;color:var(--muted);margin-top:12px;line-height:1.55;}
+    figcaption .fl{font-family:var(--mono);font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--wine);margin-right:8px;}
+    figcaption b{color:var(--ink-2);}
+
+    /* ---------- method components ---------- */
+    .comps{border-top:2px solid var(--ink);border-bottom:2px solid var(--ink);}
+    .comp{display:grid;grid-template-columns:48px minmax(0,1.35fr) minmax(0,1fr);gap:14px 0;padding:26px 4px 28px;border-bottom:1px solid var(--rule);align-items:center;}
+    .comp:last-child{border-bottom:none;}
+    .comp .hd{grid-column:2 / -1;}
+    .comp .n{grid-column:1;grid-row:1;align-self:start;font-family:var(--serif);font-style:italic;font-size:2.1rem;line-height:1;color:var(--ember);}
+    .comp h4{font-family:var(--serif);font-weight:600;font-size:1.22rem;margin:2px 0 6px;color:var(--wine);}
+    .comp p{margin:0;font-size:1rem;}
+    .comp .steps{grid-column:2;margin-right:36px;display:grid;grid-template-columns:max-content minmax(0,1fr);background:#fff;border:1px solid var(--rule);min-width:0;}
+    .comp .sl{font-family:var(--serif);font-weight:600;font-size:.92rem;color:var(--wine);background:#faf6f0;padding:10px 14px;border-bottom:1px solid var(--rule);display:flex;align-items:center;white-space:nowrap;}
+    .comp .se{padding:4px 14px;border-bottom:1px solid var(--rule);border-left:1px solid var(--rule);overflow-x:auto;font-size:.98rem;min-width:0;}
+    .comp .se .katex-display{margin:.3em 0;text-align:left;}
+    .comp .se .katex-display>.katex{text-align:left;}
+    .comp .take{grid-column:1 / -1;margin:0;padding:9px 12px 9px 30px;font-size:.92rem;color:var(--ink-2);background:#faf6f0;position:relative;max-width:none;}
+    .comp .take::before{content:"\21D2";position:absolute;left:12px;top:8px;color:var(--ember);font-family:var(--serif);}
+    .comp .vis{grid-column:3;min-width:0;}
+    @media(max-width:900px){.comp{grid-template-columns:48px minmax(0,1fr);}.comp .steps{margin-right:0;}.comp .vis{grid-column:2;max-width:520px;}}
+    @media(max-width:520px){.comp{grid-template-columns:minmax(0,1fr);gap:12px 0;}.comp .n{grid-row:auto;}.comp .hd,.comp .steps,.comp .vis{grid-column:1;}}
+    @media(max-width:520px){.comp .steps{grid-template-columns:minmax(0,1fr);}.comp .sl{border-bottom:none;padding-bottom:4px;}.comp .se{border-left:none;padding-top:0;}}
+    .comp .strip{display:grid;grid-template-columns:minmax(0,1fr) 16px minmax(0,1fr) 16px minmax(0,1fr);grid-template-rows:auto auto;gap:6px 4px;align-items:center;}
+    .comp .strip img{width:100%;aspect-ratio:1/1;object-fit:cover;display:block;border:1px solid var(--rule);background:#000;grid-row:1;}
+    .comp .strip .arr{grid-row:1;align-self:center;color:var(--rule-2);font-size:15px;text-align:center;line-height:1;}
+    .comp .strip .lb{grid-row:2;font-family:var(--mono);font-size:.62rem;letter-spacing:0;color:var(--muted);text-align:center;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;}
+    .comp .strip .lb.c1{grid-column:1;} .comp .strip .lb.c3{grid-column:3;} .comp .strip .lb.c5{grid-column:5;}
+    .comp .strip .lb b{color:var(--ink);font-weight:600;}
+    .comp .strip .lb .r{color:#c8323c;} .comp .strip .lb .b{color:#3b5bdb;}
+    .comp svg.win{width:100%;height:auto;display:block;}
+    .comp svg.win text{font-family:var(--mono);font-size:10px;fill:var(--muted);}
+    .comp svg.win text.k{fill:var(--ink);font-weight:500;}
+    .comp svg.win text.w{fill:var(--wine);font-weight:500;}
+
+    /* ---------- tables (booktabs) ---------- */
+    .tbl{overflow-x:auto;-webkit-overflow-scrolling:touch;}
+    table{border-collapse:collapse;width:100%;font-size:.97rem;font-variant-numeric:tabular-nums;background:transparent;}
+    thead tr:first-child th{border-top:2px solid var(--ink);}
+    thead tr:last-child th{border-bottom:1px solid var(--ink);}
+    tbody tr:last-child td{border-bottom:2px solid var(--ink);}
+    th,td{padding:9px 14px;text-align:center;white-space:nowrap;}
+    th{font-family:var(--sans);font-weight:600;color:var(--ink);font-size:.92rem;}
+    th.grp{font-family:var(--mono);font-weight:500;font-size:.7rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);padding-bottom:2px;}
+    th.grp span{display:block;border-bottom:1px solid var(--rule-2);padding-bottom:5px;}
+    td:first-child,th:first-child{text-align:left;}
+    tr.ds td{font-family:var(--mono);font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--wine);padding-top:16px;border-bottom:1px solid var(--rule);text-align:left;}
+    tbody tr:not(.ds) td{border-bottom:1px solid #efe7dc;}
+    tr.ours td{background:var(--ember-l);color:var(--ink);font-weight:600;}
+    td.best,tr.ours td.best{font-weight:700;color:var(--wine);}
+    .tcap{font-size:.92rem;color:var(--muted);margin:12px 0 0;}
+    .tcap .fl{font-family:var(--mono);font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--wine);margin-right:8px;}
+
+    /* ---------- result media ---------- */
+    .tabs{display:flex;gap:26px;flex-wrap:wrap;border-bottom:1px solid var(--rule);margin:0 0 18px;}
+    .tab{font-family:var(--sans);font-size:1rem;font-weight:600;color:var(--muted);background:none;border:none;padding:8px 0 10px;cursor:pointer;
+      border-bottom:2px solid transparent;margin-bottom:-1px;}
+    .tab:hover{color:var(--wine);}
+    .tab[aria-selected="true"]{color:var(--wine);border-bottom-color:var(--wine);}
+    .pane[hidden]{display:none;}
+    .pane video{width:100%;height:auto;display:block;}
+    .pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:26px;}
+    .pair>*,.split>*{min-width:0;}
+    @media(max-width:900px){.pair{grid-template-columns:minmax(0,1fr);}}
+    .gallery{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;}
+    @media(max-width:700px){.gallery{grid-template-columns:repeat(2,1fr);}}
+    .gal-note{font-size:.95rem;color:var(--muted);margin:0 0 14px;}
+    .tab .cnt{font-family:var(--mono);font-size:.72rem;font-weight:400;letter-spacing:.04em;margin-left:6px;opacity:.8;}
+    .gallery video{width:100%;aspect-ratio:1/1;display:block;border:1px solid var(--rule);background:#000;}
+    .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px;align-items:start;}
+    @media(max-width:900px){.split{grid-template-columns:minmax(0,1fr);}}
+    .split h4{font-family:var(--serif);font-weight:600;font-size:1.12rem;color:var(--ink);margin:0 0 10px;}
+    .mt{margin-top:56px;}
+
+    /* plug-in headers / footnotes */
+    .eyebrow{font-family:var(--mono);font-size:.68rem;letter-spacing:.12em;text-transform:uppercase;color:var(--wine);margin:0 0 6px;}
+    .fn{font-size:.9rem;color:var(--muted);font-style:italic;margin:10px 0 0;}
+    /* retrieval-behaviour panels */
+    .rb{padding:14px 14px 12px;}
+    .rb-grid{--c:min(96px,calc((100% - 82px - 30px)/5));display:grid;grid-template-columns:auto repeat(var(--n),var(--c));gap:6px;align-items:center;justify-content:center;}
+    .rb-h{font-family:var(--mono);font-size:.6rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:center;padding-bottom:2px;line-height:1.2;}
+    .rb-r{font-family:var(--sans);font-weight:700;font-size:.8rem;color:var(--ink-2);text-align:right;padding-right:6px;line-height:1.15;}
+    .rb-r small{display:block;font-weight:400;font-size:.66rem;color:var(--muted);}
+    .rb-r.ours{color:var(--wine);}
+    .rb-c{position:relative;display:block;min-width:0;}
+    .rb-c img,.rb-c video{width:100%;aspect-ratio:1/1;display:block;border:1px solid var(--rule);background:#000;object-fit:cover;}
+    .rb-c .bx{position:absolute;box-sizing:border-box;border:2.5px solid #1f9d3a;pointer-events:none;}
+    .rb-c .bx.r{border-color:#d7263d;}
+    .rb-c i{position:absolute;left:0;right:0;bottom:0;font-style:normal;font-family:var(--sans);font-weight:700;font-size:.55rem;letter-spacing:0;line-height:1.1;padding:3px 3px;color:#fff;text-align:center;}
+    .rb-c i.ok{background:rgba(31,157,58,.92);}
+    .rb-c i.bad{background:rgba(215,38,61,.92);}
+    .rb-leg{font-family:var(--mono);font-size:.6rem;color:var(--muted);margin-top:10px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    .rb-leg i{display:inline-block;width:10px;height:10px;margin-right:4px;vertical-align:-1px;}
+    .rb-leg i.ol{background:none;border:2px solid;box-sizing:border-box;}
+    @media(max-width:600px){.rb{padding:10px;}.rb-grid{--c:calc((100% - 52px - 30px)/5);}.rb-r{font-size:.66rem;padding-right:3px;}.rb-r small{display:none;}.rb-h{font-size:.5rem;letter-spacing:.02em;}.rb-c i{font-size:.48rem;padding:2px 2px;}.rb-leg{white-space:normal;}}
+    .chart .multi2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;}
+    .chart .multi2 .cell{min-width:0;}
+    @media(max-width:700px){.chart .multi2{grid-template-columns:minmax(0,1fr);}}
+    .chart .legend .sw{display:inline-block;width:12px;height:12px;border:1px solid;vertical-align:-1px;margin-right:4px;}
+    .chart .legend .chart-lg{font-family:var(--mono);font-size:.64rem;color:var(--ink-2);display:inline-flex;align-items:center;margin-right:10px;}
+    /* ---------- citation ---------- */
+    .bibwrap{position:relative;}
+    pre.bib{margin:0;background:#fff;border:1px solid var(--rule);border-left:3px solid var(--wine);padding:22px 24px;overflow-x:auto;
+      font-family:var(--mono);font-size:.84rem;line-height:1.75;color:var(--ink-2);}
+    pre.bib .k{color:var(--wine);font-weight:500;}
+    .copy{position:absolute;top:12px;right:12px;font-family:var(--mono);font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;
+      background:var(--paper);border:1px solid var(--rule-2);color:var(--ink-2);padding:6px 11px;cursor:pointer;}
+    .copy:hover{border-color:var(--wine);color:var(--wine);}
+    .note{font-size:.92rem;color:var(--muted);margin-top:12px;}
+
+    /* ---------- footer ---------- */
+    footer{padding:56px 0 50px;background:var(--paper-2);}
+    footer .row{display:flex;align-items:center;justify-content:center;gap:44px;flex-wrap:wrap;}
+    footer .row img{display:block;width:auto;}
+    footer .row .mlv img{height:52px;}
+    footer .row .uni img{height:62px;}
+    footer .sep{width:1px;height:46px;background:var(--rule-2);}
+    footer .fine{text-align:center;margin-top:26px;font-family:var(--mono);font-size:.7rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);}
+    footer .fine a{color:var(--muted);}
+
+    @media(max-width:700px){
+      body{font-size:16.5px;}
+      .wrap{padding:0 20px;}
+      header.hero{padding:52px 0 46px;}
+      section.sec{padding:58px 0;}
+      .authors{font-size:1.02rem;}
+      .lead-p{font-size:1.22rem;}
+      .abstract p{text-align:left;}
+      th,td{padding:7px 10px;font-size:.84rem;}
+      .film{padding:30px 0 4px;}
+      footer .row{gap:26px;}footer .sep{display:none;}
+    }
+
+    /* ---------- interactive charts ---------- */
+    .chart{padding:16px 16px 10px;}
+    .chart-ctl{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px;}
+    .chart .legend{display:flex;flex-wrap:wrap;gap:6px;}
+    .chart button{font-family:var(--mono);font-size:.64rem;letter-spacing:.01em;color:var(--ink-2);background:var(--paper);border:1px solid var(--rule);
+      padding:5px 8px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;line-height:1;}
+    .chart .legend button svg{display:block;flex:none;}
+    .chart .legend button[aria-pressed="false"]{color:var(--muted);opacity:.5;text-decoration:line-through;}
+    .chart .seg{display:flex;}
+    .chart .seg button+button{border-left:0;}
+    .chart .seg button[aria-pressed="true"]{background:var(--wine);border-color:var(--wine);color:#fff;}
+    .chart .plot{position:relative;}
+    .chart .plot svg{display:block;max-width:100%;overflow:visible;touch-action:pan-y;}
+    .chart .grid{stroke:var(--rule);stroke-width:1;}
+    .chart .base{stroke:var(--rule-2);stroke-width:1;}
+    .chart .cross{stroke:var(--muted);stroke-width:1;stroke-dasharray:3 3;}
+    .chart .ax{font-family:var(--mono);font-size:11px;fill:var(--muted);}
+    .chart .axt{font-family:var(--sans);font-size:12.5px;fill:var(--ink-2);font-weight:600;}
+    .chart .lab{font-family:var(--sans);font-size:12.5px;font-weight:600;fill:var(--ink);}
+    .chart .lab.ours{fill:var(--ink);font-weight:700;}
+    .chart .val{font-family:var(--mono);font-size:11px;fill:var(--muted);}
+    .chart .tip{position:absolute;top:8px;pointer-events:none;background:#fff;border:1px solid var(--rule-2);box-shadow:0 6px 18px rgba(30,25,22,.1);
+      padding:8px 10px;font-size:.8rem;line-height:1.5;min-width:170px;}
+    .chart .tip b{display:block;font-family:var(--mono);font-size:.7rem;letter-spacing:.08em;color:var(--muted);font-weight:500;margin-bottom:2px;}
+    .chart .tip span{white-space:nowrap;display:flex;align-items:center;gap:7px;color:var(--ink-2);}
+    .chart .tip svg{display:block;flex:none;}
+    .chart .tip em{font-style:normal;font-family:var(--mono);font-size:.76rem;margin-left:auto;padding-left:12px;color:var(--ink);}
+    .chart details.data{margin-top:6px;}
+    .chart details.data summary{font-family:var(--mono);font-size:.68rem;letter-spacing:.08em;color:var(--muted);cursor:pointer;}
+    .chart details.data .tbl{margin-top:8px;font-size:.78rem;}
+    .chart .ptitle{font-family:var(--serif);font-weight:600;font-size:1.02rem;color:var(--ink);line-height:1.25;}
+    .chart .ptitle span{font-family:var(--sans);color:var(--muted);font-weight:600;}
+    .chart .psub{font-family:var(--mono);font-size:.66rem;letter-spacing:.04em;color:var(--muted);margin:2px 0 4px;}
+    .chart .bval{font-family:var(--mono);font-size:11.5px;fill:var(--ink-2);}
+    .chart .bval.ours{fill:var(--ink);font-weight:500;}
+    .chart .ax.oursx{fill:var(--ink);font-weight:500;}
+    .chart .anno .guide{stroke:var(--ink-2);stroke-width:1;stroke-dasharray:4 3;}
+    .chart .anno .arrow{stroke:var(--ink);stroke-width:2;}
+    .chart .anno .arrowhead{fill:var(--ink);}
+    .chart .anno .pill{fill:#fff1a6;}
+    .chart .anno .note{font-family:var(--sans);font-size:12.5px;font-weight:700;fill:var(--ink);}
+    .chart .multi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px;}
+    .chart .multi .cell{min-width:0;}
+    @media(max-width:760px){.chart .multi{grid-template-columns:minmax(0,1fr);}}
+    /* Figure 1: qualitative panel + live bars */
+    .fig1{display:grid;grid-template-columns:minmax(0,2.25fr) minmax(0,1fr);gap:22px;align-items:start;}
+    .fig1>img{width:100%;display:block;}
+    .fig1-bars{display:flex;flex-direction:column;gap:14px;padding:0;}
+    .fig1-bars .bar-cell{min-width:0;}
+    @media(max-width:900px){.fig1{grid-template-columns:minmax(0,1fr);}.fig1-bars{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;}}
+    @media(max-width:560px){.fig1-bars{grid-template-columns:minmax(0,1fr);}}
+    /* plug-in improvements */
+    .plugin{padding:0;}
+    .plugin .pl-cell{min-width:0;}
+    .plugin .lab{font-size:12.5px;}
+    /* Figure 2 (b): coverage stepper */
+    .stepper{margin-top:14px;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:22px 28px;align-items:start;}
+    .stepper .st-h{font-family:var(--mono);font-size:.68rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 0 8px;}
+    .stepper .st-grp+.st-grp{margin-top:18px;}
+    .stepper figure{margin:0;}
+    .stepper .st-ctx{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;}
+    .stepper .st-mem{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-width:68%;}
+    .stepper img{width:100%;display:block;aspect-ratio:1;object-fit:cover;}
+    .stepper figcaption{font-family:var(--mono);font-size:.68rem;color:var(--muted);margin-top:4px;}
+    .stepper figcaption em{font-style:normal;font-weight:500;margin-left:4px;}
+    .stepper .slot{transition:opacity .4s,transform .4s;opacity:.32;transform:scale(.97);}
+    .stepper .slot img{outline:3px solid transparent;outline-offset:-3px;transition:outline-color .4s;}
+    .stepper .slot.on{opacity:1;transform:none;}
+    .stepper .slot.s1.on img{outline-color:#e8312a;} .stepper .slot.s1.on em{color:#e8312a;}
+    .stepper .slot.s2.on img{outline-color:#2f3fe0;} .stepper .slot.s2.on em{color:#2f3fe0;}
+    .stepper .st-view{position:relative;aspect-ratio:1;background:#ddd;}
+    .stepper .st-view img{position:absolute;inset:0;width:100%;height:100%;transition:opacity .6s ease;}
+    .stepper .st-count{position:absolute;left:10px;top:10px;background:rgba(30,25,22,.72);color:#fff;font-family:var(--mono);font-size:.82rem;padding:5px 9px;}
+    .stepper .st-count b{font-size:1.15rem;font-weight:500;}
+    .stepper .st-bar{display:flex;height:10px;background:var(--paper-2);margin-top:10px;}
+    .stepper .st-bar i{display:block;height:100%;width:0;transition:width .7s cubic-bezier(.3,.7,.2,1);}
+    .stepper i.g{background:#8a8784;} .stepper i.r{background:#f05a52;} .stepper i.b{background:#5361ee;}
+    .stepper .st-legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.76rem;color:var(--muted);margin-top:6px;}
+    .stepper .st-legend span{display:inline-flex;align-items:center;gap:6px;}
+    .stepper .st-legend i{width:10px;height:10px;display:block;}
+    .stepper .st-ctl{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;align-items:center;}
+    .stepper .st-ctl button{font-family:var(--mono);font-size:.7rem;letter-spacing:.03em;color:var(--ink-2);background:var(--paper);border:1px solid var(--rule);padding:7px 11px;cursor:pointer;}
+    .stepper .st-ctl button[aria-pressed="true"]{background:var(--wine);border-color:var(--wine);color:#fff;}
+    .stepper .st-ctl .st-play{width:34px;}
+    .stepper .st-cap{grid-column:1/-1;margin:0;font-size:.95rem;color:var(--ink-2);min-height:3em;}
+    @media(max-width:760px){.stepper{grid-template-columns:minmax(0,1fr);}.stepper .st-mem{max-width:none;}}
+    /* RE10K compare slider */
+    .cmp{margin-top:10px;}
+    .cmp-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;}
+    .cmp-hint{font-family:var(--mono);font-size:.64rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);}
+    .cmp .seg{display:flex;flex-wrap:wrap;}
+    .cmp .seg button{font-family:var(--mono);font-size:.64rem;color:var(--ink-2);background:var(--paper);border:1px solid var(--rule);padding:5px 8px;cursor:pointer;}
+    .cmp .seg button+button{border-left:0;}
+    .cmp .seg button[aria-pressed="true"]{background:var(--wine);border-color:var(--wine);color:#fff;}
+    .cmp-stage{position:relative;aspect-ratio:1;overflow:hidden;cursor:ew-resize;touch-action:pan-y;user-select:none;background:#eee;}
+    .cmp-stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;-webkit-user-drag:none;}
+    .cmp-line{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.18);pointer-events:none;}
+    .cmp-knob{position:absolute;top:50%;width:36px;height:36px;margin:-18px 0 0 -18px;border-radius:50%;background:#fff;color:var(--ink);display:grid;place-items:center;
+      box-shadow:0 2px 8px rgba(0,0,0,.25);font-size:.8rem;}
+    .cmp-knob:focus-visible{outline:2px solid var(--ember);outline-offset:2px;}
+    .cmp-lab{position:absolute;top:8px;font-family:var(--mono);font-size:.66rem;letter-spacing:.06em;padding:4px 7px;background:rgba(30,25,22,.72);color:#fff;pointer-events:none;}
+    .cmp-lab.l{left:8px;} .cmp-lab.r{right:8px;background:var(--wine);}
+    /* Figure 1 (a): rollout scrubber */
+    .scrub{min-width:0;}
+    .scrub-tabs{display:flex;margin-bottom:10px;}
+    .scrub .seg button,.pipe .seg button{font-family:var(--mono);font-size:.68rem;color:var(--ink-2);background:var(--paper);border:1px solid var(--rule);padding:6px 11px;cursor:pointer;}
+    .scrub .seg button+button,.pipe .seg button+button{border-left:0;}
+    .scrub .seg button[aria-pressed="true"],.pipe .seg button[aria-pressed="true"]{background:var(--wine);border-color:var(--wine);color:#fff;}
+    .scrub-view{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;}
+    .scrub .pane{position:relative;aspect-ratio:1;overflow:hidden;background:#e9e4dd;}
+    .scrub .spr{position:absolute;inset:0;background-size:800% 600%;background-repeat:no-repeat;}
+    .scrub .tag{position:absolute;left:8px;top:8px;font-family:var(--mono);font-size:.66rem;letter-spacing:.05em;padding:4px 8px;background:rgba(30,25,22,.74);color:#fff;}
+    .scrub .tag.ours{background:#2c8a2c;}
+    .scrub .bx{position:absolute;border:2.5px solid;box-sizing:border-box;animation:bxin .25s ease;}
+    .scrub .bx.ok{border-color:#ffd400;} .scrub .bx.bad{border-color:#ff2a2a;} .scrub .bx.dash{border-style:dashed;}
+    .scrub .bx span{position:absolute;left:50%;bottom:100%;transform:translate(-50%,-4px);white-space:nowrap;font-family:var(--sans);font-weight:700;font-style:italic;
+      font-size:.82rem;color:#ffd400;text-shadow:0 1px 3px rgba(0,0,0,.8);}
+    @keyframes bxin{from{opacity:0;}to{opacity:1;}}
+    .scrub-tl{display:flex;align-items:center;gap:12px;margin-top:30px;padding-bottom:20px;}
+    .sc-play{width:34px;height:30px;flex:none;border:1px solid var(--rule);background:var(--paper);color:var(--ink);cursor:pointer;}
+    .sc-track{position:relative;flex:1;height:6px;background:var(--paper-2);border-radius:3px;cursor:pointer;touch-action:none;}
+    .sc-track:focus-visible{outline:2px solid var(--ember);outline-offset:6px;}
+    .sc-fill{position:absolute;left:0;top:0;bottom:0;background:var(--rule-2);border-radius:3px;}
+    .sc-head{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--wine);box-shadow:0 0 0 3px #fff;}
+    .sc-key{position:absolute;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;padding:0;border-radius:50%;background:#fff;border:2px solid var(--rule-2);cursor:pointer;}
+    .sc-key.on{border-color:#d9b400;background:#ffd400;}
+    .sc-key span{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);white-space:nowrap;font-family:var(--mono);font-size:.62rem;color:var(--muted);}
+    .sc-key.on span{color:var(--ink);}
+    .sc-fr{font-family:var(--mono);font-size:.7rem;color:var(--muted);min-width:64px;text-align:right;}
+    .scrub-cap{margin:12px 0 0;font-size:.9rem;color:var(--ink-2);}
+    /* Figure 2 (a): animated pipeline */
+    .pipe{padding:18px 20px 14px;position:relative;}
+    .pp-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;}
+    .pp-steps button span{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;border:1px solid currentColor;font-size:.6rem;margin-right:3px;}
+    .pp-steps button.done{color:var(--wine);}
+    .pp-replay{font-family:var(--mono);font-size:.68rem;color:var(--muted);background:none;border:0;cursor:pointer;}
+    .pp-grid{display:grid;grid-template-columns:minmax(0,1fr) 56px minmax(0,1fr);grid-template-areas:"mem f1 rag" "ar ar ar";gap:30px 0;align-items:stretch;}
+    .pp-flow.f1{align-self:center;}
+    .pp-mem{grid-area:mem;} .pp-rag{grid-area:rag;} .pp-ar{grid-area:ar;} .pp-flow.f1{grid-area:f1;}
+    .pp-panel{background:var(--paper);border:1px solid var(--rule);padding:12px 14px;}
+    .pp-h{font-family:var(--serif);font-weight:600;color:var(--ink);font-size:1rem;margin:0 0 8px;}
+    .pp-h em{font-family:var(--mono);font-style:normal;font-weight:400;font-size:.62rem;letter-spacing:.06em;color:var(--muted);margin-left:6px;}
+    .pp-h.center{text-align:center;}
+    .pp-sub{font-family:var(--mono);font-size:.62rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:6px;}
+    .pp-row{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;}
+    .pipe .th{position:relative;aspect-ratio:1;background:#ece6de;transition:opacity .4s,outline-color .3s,filter .6s;outline:3px solid transparent;outline-offset:-3px;}
+    .pipe .th img{width:100%;height:100%;object-fit:cover;display:block;}
+    .pp-mem .hist .th{outline:2px solid #f2a65a;outline-offset:-2px;}
+    .pp-vggt{display:flex;align-items:center;gap:8px;margin:8px 0 8px 10px;font-family:var(--serif);font-weight:600;color:var(--ink);}
+    .pipe .dep .th img{clip-path:inset(0 100% 0 0);transition:clip-path .7s cubic-bezier(.3,.7,.2,1);}
+    .pipe[data-step="1"] .dep .th img,.pipe[data-step="2"] .dep .th img,.pipe[data-step="3"] .dep .th img,.pipe[data-step="4"] .dep .th img{clip-path:inset(0 0 0 0);}
+    .pipe .dep .d1 img{transition-delay:.12s}.pipe .dep .d2 img{transition-delay:.24s}.pipe .dep .d3 img{transition-delay:.36s}
+    .pipe[data-step="1"] .pp-vggt span{color:var(--ember);}
+    .pp-flow{height:2px;background:repeating-linear-gradient(90deg,var(--ink) 0 8px,transparent 8px 14px);background-size:14px 2px;position:relative;margin:0 8px;opacity:.35;}
+    .pp-flow::after{content:"";position:absolute;right:-6px;top:-5px;border:6px solid transparent;border-left-color:var(--ink);}
+    .pipe[data-step="2"] .f1,.pipe[data-step="3"] .f1,.pipe[data-step="4"] .f3{opacity:1;animation:flow .6s linear infinite;}
+    @keyframes flow{to{background-position:14px 0;}}
+    .pipe[data-step="2"] .pp-rag,.pipe[data-step="3"] .pp-rag{border-color:var(--wine);box-shadow:0 0 0 4px var(--wine-l),0 8px 22px rgba(123,30,46,.15);}
+    .pipe[data-step="2"] .hist .th{animation:scan 1.4s ease both;}
+    .pipe[data-step="2"] .hist .h1{animation-delay:.25s}.pipe[data-step="2"] .hist .h2{animation-delay:.5s}.pipe[data-step="2"] .hist .h3{animation-delay:.75s}
+    @keyframes scan{0%{outline-color:#f2a65a}30%{outline-color:var(--wine);outline-width:3px}60%{outline-color:#f2a65a}}
+    .pipe[data-step="3"] .hist .h0,.pipe[data-step="3"] .hist .h1,.pipe[data-step="4"] .hist .h0,.pipe[data-step="4"] .hist .h1{opacity:.45;}
+    .pp-in{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr) 44px minmax(0,1fr);gap:0 14px;align-items:end;}
+    .pp-col.ctx .th{outline:2px solid #5aa0e0;outline-offset:-2px;}
+    .pipe .slot{border:1.5px dashed var(--rule-2);background:transparent;}
+    .pipe .slot.full{border:0;outline:3px solid #e040d0;outline-offset:-3px;}
+    .pp-in .pp-flow{margin:0 0 calc(50% - 1px);align-self:center;}
+    .pipe .gen{filter:blur(6px) grayscale(1) contrast(.6);opacity:.35;}
+    .pipe[data-step="4"] .gen{filter:none;opacity:1;transition:filter 1.1s ease,opacity .6s ease;outline:3px solid var(--ink);outline-offset:-3px;}
+    .pp-fly{position:absolute;z-index:5;object-fit:cover;transform-origin:0 0;transition:transform .75s cubic-bezier(.5,0,.2,1);box-shadow:0 10px 24px rgba(0,0,0,.25);outline:3px solid #e040d0;outline-offset:-3px;}
+    .pp-cap{margin:14px 0 0;font-size:.92rem;color:var(--ink-2);min-height:2.8em;}
+    .pp-tipcap{color:var(--wine);}
+    @media(max-width:820px){
+      .pp-grid{grid-template-columns:minmax(0,1fr);grid-template-areas:"mem" "f1" "rag" "ar";gap:0;}
+      .pp-flow.f1{width:2px;height:28px;margin:4px auto;background:repeating-linear-gradient(180deg,var(--ink) 0 8px,transparent 8px 14px);}
+      .pp-flow.f1::after{right:-5px;top:auto;bottom:-6px;border-left-color:transparent;border-top-color:var(--ink);}
+      .pp-rag{margin-bottom:22px;}
+      .pp-in{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;}
+      .pp-col.ctx{grid-column:1/-1;} .pp-in .pp-flow{display:none;}
+    }
+    .sc-key.below span{bottom:auto;top:14px;}
+    @media(max-width:820px){.pp-in{align-items:start;}.pipe .seg button{font-size:.62rem;padding:5px 7px;}.pp-top{gap:6px;}}
+    .scrub .bx.in span{bottom:auto;top:4px;transform:translateX(-50%);}
+    .pp-vggt .pp-down{color:var(--ink);display:block;}
+    .pp-rag{position:relative;display:flex;flex-direction:column;gap:10px;padding:14px 16px;background:#fff;border:1.5px solid var(--rule-2);transition:box-shadow .4s,border-color .4s;}
+    .pp-rh{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;}
+    .pp-rh b{font-family:var(--serif);font-size:1.08rem;color:var(--ink);}
+    .pp-round{font-family:var(--mono);font-size:.64rem;letter-spacing:.04em;color:var(--wine);}
+    .pp-scores{display:flex;flex-direction:column;gap:8px;flex:1;justify-content:center;}
+    .pp-sc{display:grid;grid-template-columns:44px 58px minmax(0,1fr) 92px 28px;align-items:center;gap:10px;padding:4px 6px;border:1px solid transparent;transition:background .3s,opacity .3s,border-color .3s;}
+    .pp-sc img{width:44px;height:44px;object-fit:cover;display:block;}
+    .pp-sc .nm{font-family:var(--mono);font-size:.66rem;color:var(--muted);}
+    .pp-sc .trk{height:10px;background:var(--paper-2);border-radius:5px;overflow:hidden;}
+    .pp-sc .trk i{display:block;height:100%;width:0;background:#b9b0a6;border-radius:5px;transition:width .7s cubic-bezier(.3,.7,.2,1),background .3s;}
+    .pp-sc .v{font-family:var(--mono);font-size:.78rem;color:var(--ink-2);text-align:right;}
+    .pp-sc .bd{font-family:var(--mono);font-size:.68rem;font-weight:500;color:#fff;text-align:center;border-radius:3px;line-height:1.6;}
+    .pp-sc .bd.b1{background:#e8312a;} .pp-sc .bd.b2{background:#2f3fe0;}
+    .pp-sc.win{background:#fdf0fb;border-color:#e040d0;}
+    .pp-sc.win .trk i{background:#e040d0;} .pp-sc.win .v{color:var(--ink);font-weight:500;}
+    .pp-sc.used{opacity:.55;} .pp-sc.used .trk i{background:#e040d0;}
+    .pp-cov{font-family:var(--mono);font-size:.68rem;color:var(--muted);}
+    .pp-cov b{font-size:.9rem;color:var(--ink);font-weight:500;}
+    .pp-cbar{display:flex;height:6px;background:var(--paper-2);margin-top:5px;}
+    .pp-cbar i{display:block;height:100%;width:0;transition:width .7s cubic-bezier(.3,.7,.2,1);}
+    .pp-cbar .g{background:#8a8784;} .pp-cbar .r{background:#f05a52;} .pp-cbar .b{background:#5361ee;}
+    .pp-link{align-self:flex-start;font-family:var(--mono);font-size:.64rem;color:var(--wine);background:none;border:0;padding:0;cursor:pointer;}
+    .pp-rag>.pp-down{position:absolute;left:50%;top:100%;margin:1px 0 0 -7px;color:var(--ink);}
+    .pipe .hist .th.pick{outline:3px solid #e040d0;outline-offset:-3px;}
+    .pipe .hist .th.pick::after{content:"#" attr(data-n);position:absolute;right:4px;top:4px;font-family:var(--mono);font-size:.62rem;color:#fff;background:#e040d0;padding:1px 5px;border-radius:3px;}
+    @media(max-width:820px){.pp-rag>.pp-down{display:none;}.pp-sc{grid-template-columns:36px 50px minmax(0,1fr) 78px 26px;gap:7px;}.pp-sc img{width:36px;height:36px;}}
+    .pp-sc .v s{color:var(--muted);font-size:.68rem;opacity:.8;}
+    .scrub .bx.bad span{color:#ff4a4a;}
+    .scrub .flab{position:absolute;left:50%;top:12%;transform:translateX(-50%);white-space:nowrap;font-family:var(--sans);font-weight:700;font-style:italic;font-size:.95rem;
+      text-shadow:0 1px 3px rgba(0,0,0,.85);animation:bxin .25s ease;}
+    .scrub .flab.ok{color:#ffd400;} .scrub .flab.bad{color:#ff4a4a;}
+    .scrub .bx span,.scrub .flab{background:rgba(20,16,14,.62);padding:1px 7px 2px;border-radius:3px;text-shadow:none;font-style:italic;}
+    .scrub .bx.in span{top:7px;}
+
+    .split.eqh{align-items:stretch;grid-template-rows:auto auto;row-gap:0;}
+    .split.eqh>figure{margin:0;display:grid;grid-row:span 2;grid-template-rows:subgrid;}
+    .split.eqh>figure>.frame{display:flex;flex-direction:column;justify-content:center;}
+    @media(max-width:900px){.split.eqh>figure{grid-row:auto;grid-template-rows:auto;}}
+    .swipe-hint{display:none;}
+    @media(max-width:700px){
+      .frame.scrollx{overflow-x:auto;-webkit-overflow-scrolling:touch;padding:10px;}
+      .frame.scrollx video{width:820px;max-width:none;}
+      .swipe-hint{display:block;font-family:var(--mono);font-size:.68rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:-6px 0 8px;}
+      .tabs{gap:16px;}
+      .tab{font-size:.92rem;}
+    }
+    details.more{grid-column:1 / -1;margin-top:44px;border-top:1px solid var(--rule-2);border-bottom:1px solid var(--rule-2);}
+    details.more>summary{list-style:none;cursor:pointer;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;padding:16px 0;
+      font-family:var(--mono);font-size:.8rem;letter-spacing:.12em;text-transform:uppercase;color:var(--wine);}
+    details.more>summary::-webkit-details-marker{display:none;}
+    details.more>summary::before{content:"+";font-size:1.1rem;line-height:1;width:14px;display:inline-block;}
+    details.more[open]>summary::before{content:"\2212";}
+    details.more>summary .sub{font-family:var(--sans);text-transform:none;letter-spacing:0;font-size:.95rem;color:var(--muted);}
+    details.more>summary:hover .sub{color:var(--ink-2);}
+    details.more[open]{padding-bottom:28px;}
+    details.more>.comps{margin-top:8px;}
+    details.more>.wide:first-of-type{margin-top:12px;}
+  </style>
+</head>
+<body>
+
+  <nav class="top">
+    <div class="wrap">
+      <a class="lab" href="https://mlvlab.github.io/#/home" target="_blank" rel="noopener" title="MLV Lab: Machine Learning &amp; Vision Lab"><img src="static/logos/mlv_logo.png" alt="MLV Lab"></a>
+      <div class="links">
+        <a href="#video">Video</a>
+        <a href="#overview">Overview</a>
+        <a href="#results">Results</a>
+        <a href="#method">Method</a>
+        <a href="#analysis">Analysis</a>
+        <a href="#abstract">Abstract</a>
+        <a href="#citation">Citation</a>
+      </div>
+    </div>
+  </nav>
+
+  <header class="hero" id="top">
+    <div class="wrap">
+      <div class="venue"><img src="static/logos/neurips_mark.png" alt=""><span class="v">NeurIPS 2026</span></div>
+      <p class="venue-sub">40th Conference on Neural Information Processing Systems</p>
+      <h1 class="title"><span class="lead">Retrieve What&rsquo;s Missing:</span><br>Coverage-Maximizing Retrieval for Consistent Long Video Generation</h1>
+      <div class="orn" aria-hidden="true"><i></i></div>
+      <div class="authors">
+        <a class="au" href="https://zoomkinseok.github.io/" target="_blank" rel="noopener">Minseok Joo<sup>1</sup></a>
+        <a class="au" href="https://dogyunpark.github.io/" target="_blank" rel="noopener">Dogyun Park<sup>1</sup></a>
+        <a class="au" href="https://scholar.google.com/citations?hl=ko&amp;user=VXyBknIAAAAJ" target="_blank" rel="noopener">Taehoon Lee<sup>2</sup></a>
+        <span class="au">Kyujin Lee<sup>2</sup></span>
+        <a class="au" href="https://mlvlab.github.io/#/home" target="_blank" rel="noopener">Hyunwoo J. Kim<sup>2,&dagger;</sup></a>
+      </div>
+      <div class="affil"><span><sup>1</sup>&nbsp;Korea University</span><span><sup>2</sup>&nbsp;KAIST</span></div>
+      <div class="notes"><sup>&dagger;</sup>&nbsp;Corresponding author</div>
+      <div class="buttons">
+        <a class="btn" href="https://arxiv.org/abs/2606.02479" target="_blank" rel="noopener"><i class="fas fa-file-lines"></i> Paper (arXiv)</a>
+        <a class="btn" href="static/CovRAG_poster.pdf" target="_blank" rel="noopener"><i class="fas fa-image"></i> Poster (PDF)</a>
+        <a class="btn" href="https://github.com/mlvlab/CovRAG" target="_blank" rel="noopener"><i class="fab fa-github" aria-hidden="true"></i> Code</a>
+      </div>
+      <p class="teaser-link"><a href="https://www.linkedin.com/posts/minseokjoo553_neurips2026-neurips2026-videogeneration-ugcPost-7534070045078040576-Al5F/" target="_blank" rel="noopener">Watch the teaser on LinkedIn <span aria-hidden="true">↗</span></a></p>
+    </div>
+  </header>
+
+  <section class="film" id="video">
+    <div class="wrap">
+      <video controls playsinline preload="metadata" poster="static/videos/covrag_overview.jpg" aria-label="CovRAG overview video">
+        <source src="static/videos/covrag_overview.mp4" type="video/mp4">
+        Your browser does not support embedded video. <a href="static/videos/covrag_overview.mp4">Watch the video directly.</a>
+      </video>
+      <div class="cap"><span>Overview video · narrated</span><span>5:42</span></div>
+    </div>
+  </section>
+
+  <section class="sec" id="overview">
+    <div class="wrap grid">
+      <div class="rail"><div class="in"><span class="no">01</span><h2>Overview</h2></div></div>
+      <div class="body">
+        <p class="lead-p">Autoregressive video models forget whatever leaves their context window. For every new frame, CovRAG finds the regions the context no longer covers and retrieves the past frames that still cover them.</p>
+      </div>
+      <figure class="wide">
+        <div class="frame fig1">
+          <div class="scrub" data-viz="scrub"><noscript><img src="static/figures/fig1_qual.jpg" alt="CovRAG keeps occluded and out-of-frame objects consistent when they reappear, unlike WorldMem and VMem."></noscript></div>
+          <div class="chart fig1-bars" data-viz="bars"></div>
+        </div>
+        <figcaption><span class="fl">Figure 1</span><b>Consistency under occlusion and out-of-frame motion.</b> Scrub the timeline or jump to the marked moments. Content that disappears and later reappears is preserved,
+          with a better consistency&ndash;efficiency trade-off (right) than FoV-based retrieval (WorldMem) and global 3D scene memory (VMem).</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="sec band" id="results">
+    <div class="wrap grid">
+      <div class="rail"><div class="in"><span class="no">02</span><h2>Results</h2></div></div>
+      <div class="body">
+        <p class="lead-p">More consistent long-horizon rollouts on both datasets. Every method shares the same backbone and memory module; only the retrieval rule differs.</p>
+      </div>
+      <div class="wide">
+        <h3 class="h">DL3DV10K &middot; original trajectories</h3>
+        <p class="h-sub">Long, spatially extended camera paths through diverse scenes. Baselines drift and deform structures; CovRAG keeps the layout.</p>
+        <div class="tabs" role="tablist" aria-label="DL3DV10K scenes">
+          <button class="tab" role="tab" aria-selected="true" data-pane="dl-000">Covered walkway</button>
+          <button class="tab" role="tab" aria-selected="false" data-pane="dl-083">Park</button>
+          <button class="tab" role="tab" aria-selected="false" data-pane="dl-074">Stone tables</button>
+          <button class="tab" role="tab" aria-selected="false" data-pane="dl-037">Room</button>
+        </div>
+        <p class="swipe-hint" aria-hidden="true">Swipe to see all methods &rarr;</p>
+        <div class="frame scrollx">
+          <div class="pane" id="dl-000"><video muted loop playsinline preload="metadata" poster="static/videos/dl3dv_000.jpg" data-auto><source src="static/videos/dl3dv_000.mp4" type="video/mp4"></video></div>
+          <div class="pane" id="dl-083" hidden><video muted loop playsinline preload="none" poster="static/videos/dl3dv_083.jpg" data-auto><source src="static/videos/dl3dv_083.mp4" type="video/mp4"></video></div>
+          <div class="pane" id="dl-074" hidden><video muted loop playsinline preload="none" poster="static/videos/dl3dv_074.jpg" data-auto><source src="static/videos/dl3dv_074.mp4" type="video/mp4"></video></div>
+          <div class="pane" id="dl-037" hidden><video muted loop playsinline preload="none" poster="static/videos/dl3dv_037.jpg" data-auto><source src="static/videos/dl3dv_037.mp4" type="video/mp4"></video></div>
+        </div>
+      </div>
+
+      <div class="wide mt">
+        <h3 class="h">RealEstate10K &middot; loop closing</h3>
+        <p class="h-sub">The camera comes back to earlier views. CovRAG reproduces the revisited room; baselines deform or shift it.</p>
+        <div class="pair">
+          <figure><div class="frame"><video muted loop playsinline preload="metadata" poster="static/videos/re10k_008.jpg" data-auto><source src="static/videos/re10k_008.mp4" type="video/mp4"></video></div>
+            <figcaption>On revisit, WorldMem <b>turns the two-seat sofa into a single chair</b>; CovRAG keeps it.</figcaption></figure>
+          <figure><div class="frame"><video muted loop playsinline preload="metadata" poster="static/videos/re10k_051.jpg" data-auto><source src="static/videos/re10k_051.mp4" type="video/mp4"></video></div>
+            <figcaption>On revisit, VMem <b>collapses the chair and loses the bed</b>; CovRAG keeps the room.</figcaption></figure>
+        </div>
+      </div>
+
+      <div class="wide mt">
+        <h3 class="h">More CovRAG rollouts</h3>
+        <p class="h-sub">Autoregressive generations with CovRAG retrieval on both datasets.</p>
+        <div class="tabs" role="tablist" aria-label="Rollout galleries">
+          <button class="tab" role="tab" aria-selected="true" data-pane="gal-dl">DL3DV10K</button>
+          <button class="tab" role="tab" aria-selected="false" data-pane="gal-re">RealEstate10K</button>
+        </div>
+        <div class="pane" id="gal-dl">
+          <p class="gal-note">Long camera paths along original DL3DV10K trajectories.</p>
+          <div class="gallery">
+            <video muted loop playsinline preload="none" poster="static/videos/gal_dl_04.jpg" data-auto aria-label="CovRAG rollout"><source src="static/videos/gal_dl_04.mp4" type="video/mp4"></video>
+            <video muted loop playsinline preload="none" poster="static/videos/gal_dl_06.jpg" data-auto aria-label="CovRAG rollout"><source src="static/videos/gal_dl_06.mp4" type="video/mp4"></video>
+            <video muted loop playsinline preload="none" poster="static/videos/gal_dl_07.jpg" data-auto aria-label="CovRAG rollout"><source src="static/videos/gal_dl_07.mp4" type="video/mp4"></video>
+            <video muted loop playsinline preload="none" poster="static/videos/gal_dl_08.jpg" data-auto aria-label="CovRAG rollout"><source src="static/videos/gal_dl_08.mp4" type="video/mp4"></video>
+            <video muted loop playsinline preload="none" poster="static/videos/gal_dl_11.jpg" data-auto aria-label="CovRAG rollout"><source src="static/videos/gal_dl_11.mp4" type="video/mp4"></video>
+            <video muted loop playsinline preload="none" poster="static/videos/gal_dl_13.jpg" data-auto aria-label="CovRAG rollout"><source src="static/videos/gal_dl_13.mp4" type="video/mp4"></video>
+            <video muted loop playsinline preload="none" poster="static/videos/gal_dl_14.jpg" data-auto aria-label="CovRAG rollout"><source src="static/videos/gal_dl_14.mp4" type="video/mp4"></video>
+            <video muted loop playsinline preload="none" poster="static/videos/gal_dl_15.jpg" data-auto aria-label="CovRAG rollout"><source src="static/videos/gal_dl_15.mp4" type="video/mp4"></video>
+            <video muted loop playsinline preload="none" poster="static/videos/gal_dl_16.jpg" data-auto aria-label="CovRAG rollout"><source src="static/videos/gal_dl_16.mp4" type="video/mp4"></video>
+            <video muted loop playsinline preload="none" poster="static/videos/gal_dl_17.jpg" data-auto aria-label="CovRAG rollout"><source src="static/videos/gal_dl_17.mp4" type="video/mp4"></video>
+            <video muted loop playsinline preload="none" poster="static/videos/gal_dl_19.jpg" data-auto aria-label="CovRAG rollout"><source src="static/videos/gal_dl_19.mp4" type="video/mp4"></video>
+            <video muted loop playsinline preload="none" poster="static/videos/gal_dl_20.jpg" data-auto aria-label="CovRAG rollout"><source src="static/videos/gal_dl_20.mp4" type="video/mp4"></video>
+            <video muted loop playsinline preload="none" poster="static/videos/gal_dl_24.jpg" data-auto aria-label="CovRAG rollout"><source src="static/videos/gal_dl_24.mp4" type="video/mp4"></video>
+            <video muted loop playsinline preload="none" poster="static/videos/gal_dl_26.jpg" data-auto aria-label="CovRAG rollout"><source src="static/videos/gal_dl_26.mp4" type="video/mp4"></video>
+            <video muted loop playsinline preload="none" poster="static/videos/gal_dl_27.jpg" data-auto aria-label="CovRAG rollout"><source src="static/videos/gal_dl_27.mp4" type="video/mp4"></video>
+            <video muted loop playsinline preload="none" poster="static/videos/gal_dl_28.jpg" data-auto aria-label="CovRAG rollout"><source src="static/videos/gal_dl_28.mp4" type="video/mp4"></video>
+          </div>
+        </div>
+        <div class="pane" id="gal-re" hidden>
+          <p class="gal-note">Loop closing: the camera moves away and later comes back to earlier views.</p>
+          <div class="gallery">
+            <video muted loop playsinline preload="none" poster="static/videos/gal_re_01.jpg" data-auto aria-label="CovRAG rollout"><source src="static/videos/gal_re_01.mp4" type="video/mp4"></video>
+            <video muted loop playsinline preload="none" poster="static/videos/gal_re_03.jpg" data-auto aria-label="CovRAG rollout"><source src="static/videos/gal_re_03.mp4" type="video/mp4"></video>
+            <video muted loop playsinline preload="none" poster="static/videos/gal_re_04.jpg" data-auto aria-label="CovRAG rollout"><source src="static/videos/gal_re_04.mp4" type="video/mp4"></video>
+            <video muted loop playsinline preload="none" poster="static/videos/gal_re_05.jpg" data-auto aria-label="CovRAG rollout"><source src="static/videos/gal_re_05.mp4" type="video/mp4"></video>
+            <video muted loop playsinline preload="none" poster="static/videos/gal_re_07.jpg" data-auto aria-label="CovRAG rollout"><source src="static/videos/gal_re_07.mp4" type="video/mp4"></video>
+            <video muted loop playsinline preload="none" poster="static/videos/gal_re_09.jpg" data-auto aria-label="CovRAG rollout"><source src="static/videos/gal_re_09.mp4" type="video/mp4"></video>
+            <video muted loop playsinline preload="none" poster="static/videos/gal_re_10.jpg" data-auto aria-label="CovRAG rollout"><source src="static/videos/gal_re_10.mp4" type="video/mp4"></video>
+            <video muted loop playsinline preload="none" poster="static/videos/gal_re_11.jpg" data-auto aria-label="CovRAG rollout"><source src="static/videos/gal_re_11.mp4" type="video/mp4"></video>
+            <video muted loop playsinline preload="none" poster="static/videos/gal_re_13.jpg" data-auto aria-label="CovRAG rollout"><source src="static/videos/gal_re_13.mp4" type="video/mp4"></video>
+            <video muted loop playsinline preload="none" poster="static/videos/gal_re_16.jpg" data-auto aria-label="CovRAG rollout"><source src="static/videos/gal_re_16.mp4" type="video/mp4"></video>
+            <video muted loop playsinline preload="none" poster="static/videos/gal_re_17.jpg" data-auto aria-label="CovRAG rollout"><source src="static/videos/gal_re_17.mp4" type="video/mp4"></video>
+            <video muted loop playsinline preload="none" poster="static/videos/gal_re_19.jpg" data-auto aria-label="CovRAG rollout"><source src="static/videos/gal_re_19.mp4" type="video/mp4"></video>
+            <video muted loop playsinline preload="none" poster="static/videos/gal_re_20.jpg" data-auto aria-label="CovRAG rollout"><source src="static/videos/gal_re_20.mp4" type="video/mp4"></video>
+            <video muted loop playsinline preload="none" poster="static/videos/gal_re_21.jpg" data-auto aria-label="CovRAG rollout"><source src="static/videos/gal_re_21.mp4" type="video/mp4"></video>
+            <video muted loop playsinline preload="none" poster="static/videos/gal_re_24.jpg" data-auto aria-label="CovRAG rollout"><source src="static/videos/gal_re_24.mp4" type="video/mp4"></video>
+            <video muted loop playsinline preload="none" poster="static/videos/gal_re_25.jpg" data-auto aria-label="CovRAG rollout"><source src="static/videos/gal_re_25.mp4" type="video/mp4"></video>
+          </div>
+        </div>
+      </div>
+
+      <div class="wide mt">
+        <h3 class="h">Quantitative comparison</h3>
+        <p class="swipe-hint" aria-hidden="true">Swipe to see all metrics &rarr;</p>
+        <div class="tbl">
+          <table>
+            <thead>
+              <tr><th rowspan="2" style="vertical-align:bottom">Method</th><th colspan="4" class="grp"><span>Consistency</span></th><th colspan="2" class="grp"><span>Quality</span></th></tr>
+              <tr><th>MEt3R &darr;</th><th>LPIPS &darr;</th><th>PSNR &uarr;</th><th>SSIM &uarr;</th><th>FVD &darr;</th><th>FID &darr;</th></tr>
+            </thead>
+            <tbody>
+              <tr class="ds"><td colspan="7">RealEstate10K &middot; loop closing, T = 40</td></tr>
+              <tr><td>DFoT (no memory)</td><td>0.415</td><td>0.588</td><td>11.7</td><td>0.372</td><td>265.03</td><td>29.88</td></tr>
+              <tr><td>+ WorldMem</td><td>0.144</td><td>0.197</td><td>18.2</td><td>0.555</td><td>242.36</td><td>24.77</td></tr>
+              <tr><td>+ VMem</td><td>0.120</td><td>0.174</td><td>18.6</td><td>0.568</td><td>231.77</td><td>24.05</td></tr>
+              <tr><td>+ Spatia</td><td>0.140</td><td>0.204</td><td>17.9</td><td>0.575</td><td>228.68</td><td class="best">22.60</td></tr>
+              <tr class="ours"><td>+ CovRAG (ours)</td><td class="best">0.102</td><td class="best">0.154</td><td class="best">18.9</td><td class="best">0.576</td><td class="best">226.40</td><td>23.00</td></tr>
+              <tr class="ds"><td colspan="7">DL3DV10K &middot; original trajectories, T = 100</td></tr>
+              <tr><td>DFoT (no memory)</td><td>0.430</td><td>0.529</td><td>14.5</td><td>0.394</td><td>706.70</td><td>88.01</td></tr>
+              <tr><td>+ WorldMem</td><td>0.316</td><td>0.401</td><td>16.2</td><td>0.436</td><td>428.49</td><td>58.24</td></tr>
+              <tr><td>+ VMem</td><td>0.315</td><td>0.380</td><td>16.3</td><td>0.447</td><td>394.79</td><td>57.61</td></tr>
+              <tr><td>+ Spatia</td><td>0.327</td><td>0.416</td><td>15.9</td><td>0.434</td><td>439.64</td><td>56.10</td></tr>
+              <tr class="ours"><td>+ CovRAG (ours)</td><td class="best">0.224</td><td class="best">0.308</td><td class="best">17.9</td><td class="best">0.504</td><td class="best">321.81</td><td class="best">46.92</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="tcap"><span class="fl">Table 1</span>Long-horizon revisitation consistency (MEt3R, LPIPS, PSNR, SSIM) and generation quality (FVD, FID). Best in burgundy.</p>
+      </div>
+
+      <div class="wide mt">
+        <h3 class="h">Plug-in retrieval beyond DFoT</h3>
+        <p class="h-sub">CovRAG replaces the memory-selection rule of pretrained pipelines without retraining them.</p>
+        <div class="split">
+          <div>
+            <p class="eyebrow">Interactive world model &middot; Dynamic scenes</p>
+            <h4>WorldPlay-8B on SpatialVID, FoV rule replaced</h4>
+            <div class="tbl"><table>
+              <thead><tr><th>Method</th><th>PSNR &uarr;</th><th>SSIM &uarr;</th><th>LPIPS &darr;</th><th>FVD &darr;</th></tr></thead>
+              <tbody>
+                <tr><td>WorldPlay-8B</td><td>14.3</td><td>0.390</td><td>0.373</td><td>418.44</td></tr>
+                <tr class="ours"><td>+ CovRAG</td><td class="best">14.9</td><td class="best">0.411</td><td class="best">0.333</td><td class="best">376.83</td></tr>
+              </tbody></table></div>
+            <p class="fn">100 rollouts of 460 frames, with people and vehicles in motion.</p>
+          </div>
+          <div>
+            <p class="eyebrow">World foundation model &middot; 3D conditioning</p>
+            <h4>GEN3C (Cosmos-7B), 3D conditioning pipeline</h4>
+            <div class="tbl"><table>
+              <thead><tr><th>Method</th><th>PSNR &uarr;</th><th>SSIM &uarr;</th><th>LPIPS &darr;</th><th>MEt3R &darr;</th></tr></thead>
+              <tbody>
+                <tr><td>GEN3C</td><td>14.2</td><td>0.572</td><td>0.519</td><td>0.377</td></tr>
+                <tr class="ours"><td>+ CovRAG</td><td class="best">17.6</td><td class="best">0.675</td><td class="best">0.349</td><td class="best">0.251</td></tr>
+              </tbody></table></div>
+            <p class="fn">361-frame rollouts on RealEstate10K. 1.3% more compute.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="method">
+    <div class="wrap grid">
+      <div class="rail"><div class="in"><span class="no">03</span><h2>Method</h2></div></div>
+      <div class="body">
+        <p class="lead-p">Before each frame is generated, CovRAG marks which target-view pixels the temporal context already covers, then retrieves the memories that cover the rest.</p>
+      </div>
+      <figure class="wide">
+        <div class="frame pipe" data-viz="pipeline"><noscript><img src="static/figures/fig2_pipeline.jpg" alt="CovRAG overview: VGGT depth maps of historical frames feed coverage-maximizing retrieval, which selects the retrieved frames that join the context frames."></noscript></div>
+        <div class="frame stepper" data-viz="stepper">
+          <div class="st-frames">
+            <div class="st-grp"><div class="st-h">Temporal context</div>
+              <div class="st-ctx"><figure><img src="static/interactive/ctx82.jpg" alt="Context frame 82" loading="lazy"><figcaption>82</figcaption></figure><figure><img src="static/interactive/ctx83.jpg" alt="Context frame 83" loading="lazy"><figcaption>83</figcaption></figure><figure><img src="static/interactive/ctx84.jpg" alt="Context frame 84" loading="lazy"><figcaption>84</figcaption></figure></div></div>
+            <div class="st-grp"><div class="st-h">Retrieved from memory</div>
+              <div class="st-mem"><figure class="slot s1"><img src="static/interactive/ret32.jpg" alt="Retrieved memory frame 32" loading="lazy"><figcaption>#1 &middot; frame 32 <em>+26 pp</em></figcaption></figure><figure class="slot s2"><img src="static/interactive/ret38.jpg" alt="Retrieved memory frame 38" loading="lazy"><figcaption>#2 &middot; frame 38 <em>+9 pp</em></figcaption></figure></div></div>
+          </div>
+          <div class="st-main">
+            <div class="st-view"><img src="static/interactive/cov0.jpg" alt="Target-view coverage map" loading="lazy"><img src="static/interactive/cov1.jpg" alt="" loading="lazy"><img src="static/interactive/cov2.jpg" alt="" loading="lazy">
+              <div class="st-count"><b>59</b>% covered</div></div>
+            <div class="st-bar" aria-hidden="true"><i class="g"></i><i class="r"></i><i class="b"></i></div>
+            <div class="st-legend"><span><i class="g"></i>already covered</span><span><i class="r"></i>new from #1</span><span><i class="b"></i>new from #2</span></div>
+          </div>
+          <div class="st-ctl">
+            <button type="button" class="st-play" aria-pressed="false" aria-label="Play the retrieval steps"><i class="fa-solid fa-play" aria-hidden="true"></i></button>
+            <button type="button" data-k="0" aria-pressed="true">Context only</button><button type="button" data-k="1" aria-pressed="false">+ Retrieve #1</button><button type="button" data-k="2" aria-pressed="false">+ Retrieve #2</button>
+          </div>
+          <p class="st-cap" aria-live="polite"></p>
+        </div>
+        <figcaption><span class="fl">Figure 2</span><b>Pipeline and residual coverage gain.</b> Step through the retrieval for the target view: the context covers 59% (grey),
+          Retrieve #1 adds the largest uncovered region (+26 pp, red) and Retrieve #2 the next one (+9 pp, blue), so the memories complement the context instead of repeating it. pp = percentage points of the target view.</figcaption>
+      </figure>
+      <details class="more">
+        <summary>Method details <span class="sub">coverage maps, residual gain and depth caching, with equations</span></summary>
+        <div class="comps">
+        <div class="comp">
+          <span class="n">i</span><div class="hd"><h4>Target-view coverage maps</h4>
+            <p>Every past frame is warped into the target view with VGGT depth and camera pose; a target pixel is <b>covered</b> if any source pixel lands on it.</p></div>
+          <div class="steps">
+            <span class="sl">Source-to-target warping</span><div class="se">$$\mathbf u\xrightarrow{\,d_i(\mathbf u),\,K_i^{-1}\,}\mathbf X_i\xrightarrow{\,T_{t\leftarrow i}\,}\mathbf X_t\xrightarrow{\,K_t,\,\pi\,}\mathbf v$$</div>
+            <span class="sl">Coverage map</span><div class="se">$$\mathbf m_{i\to t}(\mathbf v)=\mathbb 1\bigl[\exists\,\mathbf u\in\text{frame }i:\ \mathbf u\mapsto\mathbf v\bigr]$$</div>
+            <span class="sl">Context coverage</span><div class="se">$$\mathbf m^{\mathrm{ctx}}_t=\bigvee_{i\in\mathcal C_t}\mathbf m_{i\to t}$$</div>
+            <p class="take">Pixel-level evidence, computed per frame from depth and pose.</p>
+          </div>
+          <div class="vis strip" aria-hidden="true"><img src="static/interactive/m_src.jpg" alt=""><span class="arr">&rarr;</span><img src="static/interactive/m_depth.jpg" alt=""><span class="arr">&rarr;</span><img src="static/interactive/m_cov.jpg" alt=""><span class="lb c1">source frame <i>i</i></span><span class="lb c3">VGGT depth <i>d<sub>i</sub></i></span><span class="lb c5">coverage in <i>t</i></span></div>
+        </div>
+        <div class="comp">
+          <span class="n">ii</span><div class="hd"><h4>Residual coverage gain</h4>
+            <p>Each candidate is scored only by the <b>uncovered</b> pixels it would explain; the best one is retrieved, its coverage is added, and the search repeats <i>n</i> times (<i>n</i> = 2).</p></div>
+          <div class="steps">
+            <span class="sl">Retrieval gain</span><div class="se">$$g_j=\sum_{\mathbf v}\bigl(1-\mathbf m^{\mathrm{ctx}}_t(\mathbf v)\bigr)\,\mathbf m_{j\to t}(\mathbf v)$$</div>
+            <span class="sl">Select</span><div class="se">$$j^\star=\arg\max_{j\in\mathcal M_t\setminus\mathcal H_t} g_j,\qquad \mathcal H_t\leftarrow\mathcal H_t\cup\{j^\star\}$$</div>
+            <span class="sl">Update</span><div class="se">$$\mathbf m^{\mathrm{ctx}}_t\leftarrow\mathbf m^{\mathrm{ctx}}_t\vee\mathbf m_{j^\star\to t}$$</div>
+            <p class="take">Redundant frames score zero, so each retrieval covers what the previous one missed.</p>
+          </div>
+          <div class="vis strip" aria-hidden="true"><img src="static/interactive/cov0.jpg" alt=""><span class="arr">&rarr;</span><img src="static/interactive/cov1.jpg" alt=""><span class="arr">&rarr;</span><img src="static/interactive/cov2.jpg" alt=""><span class="lb c1">context <b>59%</b></span><span class="lb c3"><span class="r">+26 pp</span> &rarr; <b>85%</b></span><span class="lb c5"><span class="b">+9 pp</span> &rarr; <b>94%</b></span></div>
+        </div>
+        <div class="comp">
+          <span class="n">iii</span><div class="hd"><h4>Sliding-window depth caching</h4>
+            <p>VGGT runs only on the latest <i>L</i> = 10 frames; each new frame&rsquo;s depth is <b>cached</b> with its RGB and pose and reused for every later target view, so geometry cost per step stays bounded by <i>L</i>.</p></div>
+          <div class="steps">
+            <span class="sl">Sliding window</span><div class="se">$$\{\mathbf d_i\}_{i\in\mathcal W_t}=\mathrm{VGGT}\bigl(\mathbf x^0_{\mathcal W_t}\bigr)$$ $$\mathcal W_t=\{t-L+1,\dots,t\}$$</div>
+            <span class="sl">Cached depth</span><div class="se">$$\mathbf m_{j\to\tau}=\mathrm{warp}\bigl(\mathbf d_j,\ \mathbf p_j\to\mathbf p_\tau\bigr),\qquad \tau>t$$</div>
+            <p class="take">Retrieval reduces to warp-and-count over cached depths, without rebuilding a global scene at each step.</p>
+          </div>
+          <div class="vis" aria-hidden="true">
+            <svg class="win" viewBox="0 0 360 126" xmlns="http://www.w3.org/2000/svg">
+              <text x="76" y="30" text-anchor="middle">memory bank</text>
+              <rect x="8" y="44" width="28" height="28" rx="2" fill="#f3ede4" stroke="#cdbfae"/><rect x="42" y="44" width="28" height="28" rx="2" fill="#f3ede4" stroke="#cdbfae"/><rect x="76" y="44" width="28" height="28" rx="2" fill="#f3ede4" stroke="#cdbfae"/><rect x="110" y="44" width="28" height="28" rx="2" fill="#f3ede4" stroke="#cdbfae"/><rect x="144" y="44" width="28" height="28" rx="2" fill="#f3ede4" stroke="#cdbfae"/><rect x="13" y="49" width="18" height="18" rx="2" fill="#5b8fd9" opacity=".85"/><rect x="47" y="49" width="18" height="18" rx="2" fill="#5b8fd9" opacity=".85"/><rect x="81" y="49" width="18" height="18" rx="2" fill="#5b8fd9" opacity=".85"/><rect x="115" y="49" width="18" height="18" rx="2" fill="#5b8fd9" opacity=".85"/><rect x="149" y="49" width="18" height="18" rx="2" fill="#5b8fd9" opacity=".85"/>
+              <text x="76" y="92" text-anchor="middle">depth cached once, reused</text>
+              <rect x="186" y="38" width="142" height="40" rx="4" fill="none" stroke="#7b1e2e" stroke-width="1.6" stroke-dasharray="4 3"/>
+              <rect x="192" y="44" width="28" height="28" rx="2" fill="#fff" stroke="#7b1e2e"/><rect x="226" y="44" width="28" height="28" rx="2" fill="#fff" stroke="#7b1e2e"/><rect x="260" y="44" width="28" height="28" rx="2" fill="#fff" stroke="#7b1e2e"/><rect x="294" y="44" width="28" height="28" rx="2" fill="#fbece2" stroke="#d4561f"/>
+              <text x="257" y="30" text-anchor="middle" class="w">VGGT on the last L frames</text>
+              <text x="257" y="92" text-anchor="middle" class="w">W<tspan dy="3" font-size="8">t</tspan><tspan dy="-3"> = {t&#8722;L+1, &hellip;, t}</tspan></text>
+              <text x="308" y="118" text-anchor="middle" class="k">t</text>
+              <rect x="334" y="44" width="22" height="28" rx="2" fill="none" stroke="#cdbfae" stroke-dasharray="3 2"/>
+              <text x="345" y="118" text-anchor="middle">t+1</text>
+              <path d="M8 104 H330" fill="none" stroke="#cdbfae" stroke-width="1"/><path d="M328 101 L334 104 L328 107 Z" fill="#cdbfae"/>
+              <text x="14" y="118">time</text>
+            </svg>
+          </div>
+        </div>
+      </div>
+      </details>
+    </div>
+  </section>
+
+  <section class="sec band" id="analysis">
+    <div class="wrap grid">
+      <div class="rail"><div class="in"><span class="no">04</span><h2>Analysis</h2></div></div>
+      <div class="body">
+        <p class="lead-p">Near-constant retrieval cost, and both design choices matter.</p>
+      </div>
+      <div class="wide split eqh">
+        <figure>
+          <div class="frame chart" data-viz="latency"><noscript><img src="static/figures/fig4_latency.png" alt="Retrieval latency per rollout step"></noscript></div>
+          <figcaption><span class="fl">Figure 3</span><b>Retrieval latency per rollout step.</b> Global 3D scene memories (VMem, Spatia) get slower as the rollout grows; WorldMem is fastest but relies on coarse FoV overlap. CovRAG provides pixel-level coverage evidence while its latency stays nearly constant, thanks to sliding-window depth caching.</figcaption>
+        </figure>
+        <figure>
+          <div class="frame chart" data-viz="ablate"></div>
+          <figcaption><span class="fl">Figure 4</span><b>Ablation on RealEstate10K.</b> Residual selection already helps with FoV evidence (a&rarr;b); combining it with target-view coverage maps is best (c), 29% lower MEt3R than (a).</figcaption>
+        </figure>
+      </div>
+      <details class="more">
+        <summary>More analysis <span class="sub">retrieval budget, longer rollouts, and what gets retrieved</span></summary>
+      <figure class="wide">
+        <div class="frame chart" data-viz="budget"><noscript><img src="static/figures/fig11_budget.png" alt="Effect of retrieval budget n from 1 to 3"></noscript></div>
+        <figcaption><span class="fl">Figure 5</span><b>Retrieval budget on RealEstate10K.</b> One retrieved frame is enough: CovRAG beats FoV overlap (WorldMem) at every budget n (MEt3R 0.107 vs. 0.413 at n = 1), and n = 2 &rarr; 3 adds little.</figcaption>
+      </figure>
+      <figure class="wide">
+        <div class="frame chart" data-viz="rollout"></div>
+        <figcaption><span class="fl">Figure 6</span><b>Longer rollouts on RealEstate10K.</b> Generating 60 to 120 frames one frame at a time, CovRAG stays ahead of FoV overlap (WorldMem) at every horizon. Both degrade with length, but from 60 to 120 frames FVD rises 40% for CovRAG versus 55% for WorldMem.</figcaption>
+      </figure>
+      <div class="wide">
+        <h3 class="h">What gets retrieved</h3>
+        <p class="h-sub">Same backbone and memory bank; only the retrieval rule differs.</p>
+        <div class="split">
+          <figure>
+            <div class="frame rb">
+              <div class="rb-grid" style="--n:5">
+                <span class="rb-h"></span><span class="rb-h" style="grid-column:span 2">Retrieved frames</span><span class="rb-h">Gen. video</span><span class="rb-h">Gen. frame</span><span class="rb-h">Earlier view</span>
+                <span class="rb-r ours">CovRAG<small>coverage-based</small></span>
+                <span class="rb-c"><img src="static/interactive/rb_cov_r1.jpg" alt="CovRAG retrieval 1: a frame that sees the mirror"><b class="bx g" style="left:69%;top:15%;width:29%;height:36%"></b></span>
+                <span class="rb-c"><img src="static/interactive/rb_cov_r2.jpg" alt="CovRAG retrieval 2: another frame that sees the mirror"><b class="bx g" style="left:67.5%;top:15%;width:29%;height:36%"></b></span>
+                <span class="rb-c"><video muted loop playsinline preload="none" poster="static/interactive/rb_cov_vid.jpg" data-auto aria-label="CovRAG loop-closing rollout"><source src="static/videos/rb_cov.mp4" type="video/mp4"></video></span>
+                <span class="rb-c"><img src="static/interactive/rb_cov_gen.jpg" alt="CovRAG generated frame on revisit: the mirror is retained"><b class="bx g" style="left:68%;top:14%;width:30%;height:36%"></b><i class="ok">mirror retained &#10003;</i></span>
+                <span class="rb-c"><img src="static/interactive/rb_cov_ref.jpg" alt="Earlier view of the bathroom with the mirror"><b class="bx g" style="left:71%;top:14%;width:28%;height:36%"></b></span>
+                <span class="rb-r">WorldMem<small>FoV-based</small></span>
+                <span class="rb-c"><img src="static/interactive/rb_fov_r1.jpg" alt="WorldMem retrieval 1: the door blocks the mirror"></span>
+                <span class="rb-c"><img src="static/interactive/rb_fov_r2.jpg" alt="WorldMem retrieval 2: the mirror is again occluded"></span>
+                <span class="rb-c"><video muted loop playsinline preload="none" poster="static/interactive/rb_fov_vid.jpg" data-auto aria-label="WorldMem loop-closing rollout"><source src="static/videos/rb_fov.mp4" type="video/mp4"></video></span>
+                <span class="rb-c"><img src="static/interactive/rb_fov_gen.jpg" alt="WorldMem generated frame on revisit: the mirror is missing"><b class="bx r" style="left:69%;top:14.5%;width:30%;height:36%"></b><i class="bad">mirror missing &#10007;</i></span>
+                <span class="rb-c"><img src="static/interactive/rb_fov_ref.jpg" alt="Earlier view of the bathroom with the mirror"><b class="bx r" style="left:71.5%;top:14.5%;width:27.5%;height:36%"></b></span>
+              </div>
+              <div class="rb-leg"><i class="ol" style="border-color:#1f9d3a"></i>mirror visible &nbsp;&middot;&nbsp; <i class="ol" style="border-color:#d7263d"></i>mirror missing on revisit</div>
+            </div>
+            <figcaption><span class="fl">Figure 7</span><b>FoV overlap is not visibility</b> (RealEstate10K, loop closing). FoV-based retrieval (WorldMem) picks frames where the door blocks the mirror; CovRAG retrieves frames that actually see it. The video plays the full rollout, ending at the revisited view.</figcaption>
+          </figure>
+          <figure>
+            <div class="frame rb">
+              <div class="rb-grid" style="--n:4">
+                <span class="rb-h"></span><span class="rb-h">Generated</span><span class="rb-h">Coverage</span><span class="rb-h">Retrieval 1</span><span class="rb-h">Retrieval 2</span>
+                <span class="rb-r">Scene 1</span>
+                <span class="rb-c"><img src="static/interactive/rb_s1_gen.jpg" alt="Scene 1, generated target frame"></span>
+                <span class="rb-c"><img src="static/interactive/rb_s1_cov.jpg" alt="Scene 1 coverage map: grey already covered, red newly covered by retrieval 1, blue by retrieval 2"></span>
+                <span class="rb-c"><img src="static/interactive/rb_s1_r1.jpg" alt="Scene 1, first retrieved frame"></span>
+                <span class="rb-c"><img src="static/interactive/rb_s1_r2.jpg" alt="Scene 1, second retrieved frame"></span>
+                <span class="rb-r">Scene 2</span>
+                <span class="rb-c"><img src="static/interactive/rb_s2_gen.jpg" alt="Scene 2, generated target frame"></span>
+                <span class="rb-c"><img src="static/interactive/rb_s2_cov.jpg" alt="Scene 2 coverage map: grey already covered, red newly covered by retrieval 1, blue by retrieval 2"></span>
+                <span class="rb-c"><img src="static/interactive/rb_s2_r1.jpg" alt="Scene 2, first retrieved frame"></span>
+                <span class="rb-c"><img src="static/interactive/rb_s2_r2.jpg" alt="Scene 2, second retrieved frame"></span>
+              </div>
+              <div class="rb-leg"><i style="background:#9a9a9a"></i>covered by context &nbsp;&middot;&nbsp; <i style="background:#e5484d"></i><i style="background:#4d6fe5"></i>newly covered by Retrieval 1 / 2</div>
+            </div>
+            <figcaption><span class="fl">Figure 8</span><b>Each retrieval covers what the previous one missed</b> (DL3DV10K). Retrieval 1 takes the largest region the context does not cover (red); Retrieval 2 is scored only on what is still uncovered and adds a different region (blue).</figcaption>
+          </figure>
+        </div>
+      </div>
+      </details>
+    </div>
+  </section>
+
+  <section class="sec" id="abstract">
+    <div class="wrap grid">
+      <div class="rail"><div class="in"><span class="no">05</span><h2>Abstract</h2></div></div>
+      <div class="body abstract">
+        <p>Long-horizon video generation is a key capability of video world models, yet maintaining geometric consistency remains
+          challenging. Memory-augmented generative models address this by retrieving historical frames, but their effectiveness depends
+          on two key design choices: <i>what</i> 3D-geometric evidence should represent past observations, and <i>how</i> memory frames
+          should be selected from this evidence. Pose-based field-of-view overlap provides lightweight but coarse geometric evidence, while
+          explicit 3D scene memories offer finer spatial information at the cost of geometry estimation, alignment, and incremental updates
+          over long rollouts. We propose <b>Coverage-Maximizing Retrieval-Augmented Generation (CovRAG)</b>, a depth-based memory retrieval
+          framework that uses pretrained 3D priors to construct a <b>target-view coverage map</b> as lightweight 3D memory evidence. For frame
+          selection, CovRAG maximizes <b>residual coverage gain</b>, iteratively retrieving frames that explain target-view regions not covered
+          by the temporal context or previously selected memories. To improve scalability in long-video generation, we introduce
+          <b>sliding-window depth caching</b> for efficient geometry estimation. Experiments on RealEstate10K and DL3DV10K show that CovRAG
+          improves long-horizon geometric consistency over the evaluated memory-retrieval baselines while maintaining low retrieval latency.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="citation">
+    <div class="wrap grid">
+      <div class="rail"><div class="in"><span class="no">06</span><h2>Citation</h2></div></div>
+      <div class="body">
+        <div class="bibwrap">
+          <button class="copy" type="button" onclick="copyBib()">Copy</button>
+          <pre class="bib" id="bib"><span class="k">@inproceedings</span>{joo2026covrag,
+  <span class="k">title</span>     = {Retrieve What's Missing: Coverage-Maximizing Retrieval
+               for Consistent Long Video Generation},
+  <span class="k">author</span>    = {Joo, Minseok and Park, Dogyun and Lee, Taehoon and
+               Lee, Kyujin and Kim, Hyunwoo J.},
+  <span class="k">booktitle</span> = {Advances in Neural Information Processing Systems, NeurIPS},
+  <span class="k">year</span>      = {2026}
+}</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="wrap">
+      <div class="row">
+        <a class="mlv" href="https://mlvlab.github.io/#/home" target="_blank" rel="noopener" title="MLV Lab"><img src="static/logos/mlv_logo.png" alt="MLV Lab: Machine Learning &amp; Vision Lab"></a>
+        <span class="sep" aria-hidden="true"></span>
+        <span class="uni"><img src="static/logos/kaist.png" alt="KAIST"></span>
+        <span class="uni"><img src="static/logos/korea_univ.png" alt="Korea University"></span>
+      </div>
+      <p class="fine">&copy; 2026 <a href="https://mlvlab.github.io/#/home" target="_blank" rel="noopener">Machine Learning &amp; Vision Lab</a> &middot; KAIST &middot; Korea University</p>
+    </div>
+  </footer>
+
+  <script>
+    function copyBib(){
+      const t=document.getElementById('bib').innerText;
+      navigator.clipboard.writeText(t).then(()=>{const b=document.querySelector('.copy');const o=b.textContent;b.textContent='Copied';setTimeout(()=>b.textContent=o,1600);});
+    }
+    // play result videos only while visible
+    (function(){
+      var vids=document.querySelectorAll('video[data-auto]');
+      if(!('IntersectionObserver' in window)){vids.forEach(function(v){v.play().catch(function(){});});return;}
+      var io=new IntersectionObserver(function(es){es.forEach(function(e){
+        var v=e.target; if(e.isIntersecting){v.play().catch(function(){});} else {v.pause();}
+      });},{threshold:0.25});
+      vids.forEach(function(v){io.observe(v);});
+    })();
+    // DL3DV scene tabs
+    document.querySelectorAll('.tabs').forEach(function(tl){
+      var tabs=tl.querySelectorAll('.tab');
+      tabs.forEach(function(t){t.addEventListener('click',function(){
+        tabs.forEach(function(o){
+          var on=o===t, pane=document.getElementById(o.dataset.pane), vs=pane.querySelectorAll('video');
+          o.setAttribute('aria-selected',String(on)); pane.hidden=!on;
+          vs.forEach(function(v){if(on){v.currentTime=0;v.play().catch(function(){});} else {v.pause();}});
+        });
+      });});
+    });
+    document.addEventListener('DOMContentLoaded',function(){
+      if(window.renderMathInElement) renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true}],throwOnError:false});
+    });
+  </script>
+  <script>
+// Interactive figures for the CovRAG project page (no external libraries).
+// Numbers are the paper's; colors follow the paper's plots.
+(function(){
+  var NS='http://www.w3.org/2000/svg';
+  var REDUCED=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function el(parent,name,attrs){var e=document.createElementNS(NS,name);for(var k in attrs)e.setAttribute(k,attrs[k]);parent.appendChild(e);return e;}
+  function h(tag,cls,html){var e=document.createElement(tag);if(cls)e.className=cls;if(html!=null)e.innerHTML=html;return e;}
+  function fmt(v){return v>=100?v.toFixed(1):v>=10?v.toFixed(1):v>=1?v.toFixed(2):v.toFixed(3);}
+  // marker shapes matching the paper: o circle, v down-triangle, D diamond, s square
+  function mk(s,x,y,r,extra){var a=' fill="'+s.c+'" stroke="#fff" stroke-width="1.2"'+(extra||'');
+    if(s.m==='o')return '<circle cx="'+x+'" cy="'+y+'" r="'+r+'"'+a+'/>';
+    if(s.m==='s')return '<rect x="'+(x-r)+'" y="'+(y-r)+'" width="'+2*r+'" height="'+2*r+'"'+a+'/>';
+    var q=s.m==='D'?[[x,y-r*1.3],[x+r*1.1,y],[x,y+r*1.3],[x-r*1.1,y]]:[[x-r*1.2,y-r*.9],[x+r*1.2,y-r*.9],[x,y+r*1.2]];
+    return '<polygon points="'+q.map(function(c){return c[0].toFixed(1)+','+c[1].toFixed(1);}).join(' ')+'"'+a+'/>';}
+  function swatch(s,w){return '<svg width="'+(w||22)+'" height="12" aria-hidden="true">'+(w===12?'':'<line x1="1" x2="21" y1="6" y2="6" stroke="'+s.c+'" stroke-width="2"'+(s.dash?' stroke-dasharray="4 3"':'')+'/>')+mk(s,(w||22)/2,6,w===12?4:3.6)+'</svg>';}
+  function nice(lo,hi,n){var span=hi-lo||Math.abs(hi)||1, raw=span/n, p=Math.pow(10,Math.floor(Math.log10(raw))), f=raw/p;
+    var step=(f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*p, a=Math.floor(lo/step+1e-9)*step, b=Math.ceil(hi/step-1e-9)*step, t=[];
+    for(var v=a;v<=b+step*1e-6;v+=step)t.push(+v.toPrecision(10));return t;}
+  function once(node,fn,thr){if(REDUCED||!('IntersectionObserver' in window)){fn(false);return;}
+    var io=new IntersectionObserver(function(es){if(es[0].isIntersecting){io.disconnect();fn(true);}},{threshold:thr||0.4});io.observe(node);}
+  function placeTip(tip,box,fx){var w=box.clientWidth, l=fx>w*0.55?fx-tip.offsetWidth-14:fx+14;tip.style.left=Math.max(0,Math.min(w-tip.offsetWidth,l))+'px';}
+  function onResize(node,fn){var w=node.clientWidth;window.addEventListener('resize',function(){if(Math.abs(node.clientWidth-w)>4){w=node.clientWidth;fn();}});}
+  function legend(box,series,hidden,redraw){
+    var lg=h('div','legend');lg.setAttribute('role','group');lg.setAttribute('aria-label','Show or hide methods');
+    series.forEach(function(s){var b=h('button',null,swatch(s)+s.k);b.type='button';b.setAttribute('aria-pressed','true');
+      b.onclick=function(){if(!hidden[s.k]&&series.filter(function(o){return !hidden[o.k];}).length===1)return;
+        hidden[s.k]=!hidden[s.k];b.setAttribute('aria-pressed',String(!hidden[s.k]));redraw();};lg.appendChild(b);});
+    box.appendChild(lg);return lg;}
+  function dataTable(box,head,rows){if(box.closest('#analysis'))return;var d=h('details','data','<summary>Show data</summary>'),t=h('div','tbl');
+    t.innerHTML='<table><thead><tr>'+head.map(function(x){return '<th>'+x+'</th>';}).join('')+'</tr></thead><tbody>'+
+      rows.map(function(r){return '<tr>'+r.map(function(x){return '<td>'+x+'</td>';}).join('')+'</tr>';}).join('')+'</tbody></table>';
+    d.appendChild(t);box.appendChild(d);}
+
+  // ---------- line chart (one panel) ----------
+  function LinePanel(host,o,state){
+    var plot=h('div','plot'),svg=document.createElementNS(NS,'svg'),tip=h('div','tip');tip.hidden=true;
+    svg.setAttribute('role','img');svg.setAttribute('aria-label',o.aria);plot.appendChild(svg);plot.appendChild(tip);host.appendChild(plot);
+    var M=o.M, W, H, X, Y;
+    function draw(animate){
+      W=Math.max(o.minW||260,Math.round(plot.clientWidth));H=Math.round(Math.max(o.minH,Math.min(o.maxH,W*o.aspect)));
+      svg.setAttribute('viewBox','0 0 '+W+' '+H);svg.setAttribute('width',W);svg.setAttribute('height',H);svg.innerHTML='';
+      var vis=o.series.filter(function(s){return !state.hidden[s.k];}), all=[].concat.apply([],vis.map(function(s){return s.v;}));
+      var mn=Math.min.apply(null,all), mx=Math.max.apply(null,all), tk, log=state.scale==='log';
+      if(log){var a=Math.floor(Math.log10(mn)),b=Math.ceil(Math.log10(mx));tk=[];for(var e=a;e<=b;e++)tk.push(Math.pow(10,e));
+        Y=function(v){return M.t+(H-M.t-M.b)*(1-(Math.log10(v)-a)/(b-a));};}
+      else{var pad=(mx-mn)*0.08||mx*0.1; tk=nice(o.zero?0:mn-pad,mx+pad*0.5,o.yTicks||5);var lo=tk[0],hi=tk[tk.length-1];
+        Y=function(v){return M.t+(H-M.t-M.b)*(1-(v-lo)/(hi-lo));};}
+      X=function(i){return M.l+(W-M.l-M.r)*i/(o.x.length-1);};
+      tk.forEach(function(t){var y=Y(t);el(svg,'line',{x1:M.l,x2:W-M.r,y1:y,y2:y,'class':'grid'});
+        el(svg,'text',{x:M.l-8,y:y+4,'class':'ax','text-anchor':'end'}).textContent=o.yFmt?o.yFmt(t):t;});
+      o.x.forEach(function(xv,i){if(o.xTick(xv,i))el(svg,'text',{x:X(i),y:H-M.b+19,'class':'ax','text-anchor':'middle'}).textContent=xv;});
+      el(svg,'line',{x1:M.l,x2:W-M.r,y1:H-M.b,y2:H-M.b,'class':'base'});
+      if(o.xLabel)el(svg,'text',{x:(M.l+W-M.r)/2,y:H-5,'class':'axt','text-anchor':'middle'}).textContent=o.xLabel;
+      if(o.yLabel)el(svg,'text',{x:-(M.t+H-M.b)/2,y:13,'class':'axt','text-anchor':'middle',transform:'rotate(-90)'}).textContent=o.yLabel;
+      var ends=[];
+      vis.slice().sort(function(p,q){return (q.top?0:1)-(p.top?0:1);}).forEach(function(s){
+        var d=s.v.map(function(v,i){return (i?'L':'M')+X(i).toFixed(1)+','+Y(v).toFixed(1);}).join('');
+        var p=el(svg,'path',{d:d,fill:'none',stroke:s.c,'stroke-width':s.w||2,'stroke-linejoin':'round','stroke-linecap':'round'});
+        if(animate){var L=p.getTotalLength();p.style.strokeDasharray=L;p.style.strokeDashoffset=L;p.getBoundingClientRect();
+          p.style.transition='stroke-dashoffset 1.5s cubic-bezier(.3,.7,.2,1)';p.style.strokeDashoffset=0;
+          setTimeout(function(){p.style.transition='';p.style.strokeDasharray=s.dash||'';},1550);}
+        else if(s.dash)p.setAttribute('stroke-dasharray',s.dash);
+        var g=el(svg,'g',{});g.innerHTML=s.v.map(function(v,i){return mk(s,X(i),Y(v),o.mr||3.5);}).join('');
+        if(animate){g.style.opacity=0;g.style.transition='opacity .5s ease 1.2s';g.getBoundingClientRect();g.style.opacity=1;}
+        ends.push({s:s,y:Y(s.v[s.v.length-1])});});
+      if(o.endLabels){ends.sort(function(p,q){return p.y-q.y;});
+        for(var i=1;i<ends.length;i++)if(ends[i].y-ends[i-1].y<30)ends[i].y=ends[i-1].y+30;
+        if(ends.length&&ends[ends.length-1].y>H-M.b)ends[ends.length-1].y=H-M.b;
+        for(var j=ends.length-2;j>=0;j--)if(ends[j+1].y-ends[j].y<30)ends[j].y=ends[j+1].y-30;
+        ends.forEach(function(e){var x=W-M.r+10;el(svg,'text',{x:x,y:e.y-1,'class':'lab'+(e.s.top?' ours':'')}).textContent=e.s.short||e.s.k;
+          el(svg,'text',{x:x,y:e.y+14,'class':'val'}).textContent=fmt(e.s.v[e.s.v.length-1])+(o.unit||'');});}
+      var cross=el(svg,'line',{y1:M.t,y2:H-M.b,'class':'cross',visibility:'hidden'}),dots=el(svg,'g',{});
+      var hit=el(svg,'rect',{x:M.l-10,y:M.t,width:W-M.l-M.r+20,height:H-M.t-M.b,fill:'transparent'});
+      function show(ev){var r=svg.getBoundingClientRect(),px=(ev.clientX-r.left)*W/r.width;
+        var i=Math.max(0,Math.min(o.x.length-1,Math.round((px-M.l)/(W-M.l-M.r)*(o.x.length-1)))),x=X(i);
+        cross.setAttribute('x1',x);cross.setAttribute('x2',x);cross.setAttribute('visibility','visible');
+        dots.innerHTML=vis.map(function(s){return mk(s,x,Y(s.v[i]),5.2,' stroke-width="2"');}).join('');
+        tip.innerHTML='<b>'+o.xName+' '+o.x[i]+'</b>'+vis.slice().sort(function(p,q){return q.v[i]-p.v[i];}).map(function(s){
+          return '<span>'+swatch(s,12)+s.k+'<em>'+(o.vFmt?o.vFmt(s.v[i]):fmt(s.v[i]))+(o.unit||'')+'</em></span>';}).join('');
+        tip.hidden=false;placeTip(tip,plot,x/W*r.width);}
+      hit.addEventListener('pointermove',show);hit.addEventListener('pointerdown',show);
+      hit.addEventListener('pointerleave',function(){cross.setAttribute('visibility','hidden');dots.innerHTML='';tip.hidden=true;});
+    }
+    return {draw:draw,plot:plot,svg:svg};
+  }
+
+  // ---------- Figure 3: retrieval latency ----------
+  function latency(root){
+    var S=[
+      {k:'VMem',c:'#ff7f0e',m:'D',dash:'7 5',v:[43.465,50.150,58.015,66.170,70.476,73.427,78.307,85.024,90.464,95.727,98.364,103.195,109.092,111.669]},
+      {k:'Spatia',c:'#9467bd',m:'s',dash:'7 5',v:[2.067,2.338,2.639,2.941,3.231,3.536,3.817,4.087,4.718,4.736,5.033,5.351,5.625,6.341]},
+      {k:'CovRAG (ours)',short:'CovRAG',c:'#2ca02c',m:'o',w:3.2,top:true,v:[0.606,0.698,0.823,0.900,0.901,0.904,0.909,0.911,0.913,0.914,0.916,0.919,0.920,0.922]},
+      {k:'WorldMem',c:'#1f77b4',m:'v',dash:'7 5',v:[0.054,0.007,0.012,0.007,0.007,0.014,0.010,0.008,0.009,0.008,0.009,0.031,0.010,0.010]}];
+    var steps=[3,4,5,6,7,8,9,10,11,12,13,14,15,16], st={hidden:{},scale:'lin'};
+    var ctl=h('div','chart-ctl');root.appendChild(ctl);
+    var P=LinePanel(root,{series:S,x:steps,xName:'Step',xLabel:'Rollout step',yLabel:'Retrieval latency (s)',unit:' s',zero:true,endLabels:true,
+      xTick:function(v,i){return (v%3===0&&v!==15)||i===steps.length-1;},M:{l:50,r:96,t:14,b:44},aspect:0.62,minH:250,maxH:380,
+      aria:'Retrieval latency per rollout step: VMem grows from 43 s to 112 s, Spatia from 2.1 s to 6.3 s, CovRAG stays near 0.9 s, WorldMem near 0.01 s.'},st);
+    legend(ctl,S,st.hidden,function(){P.draw(false);});
+    var seg=h('div','seg','<button type="button" data-s="lin" aria-pressed="true">Linear</button><button type="button" data-s="log" aria-pressed="false">Log</button>');
+    seg.setAttribute('role','group');seg.setAttribute('aria-label','Y-axis scale');ctl.appendChild(seg);
+    seg.querySelectorAll('button').forEach(function(b){b.onclick=function(){st.scale=b.dataset.s;
+      seg.querySelectorAll('button').forEach(function(o){o.setAttribute('aria-pressed',String(o===b));});P.draw(false);};});
+    dataTable(root,['Step'].concat(S.map(function(s){return s.k;})),steps.map(function(x,i){return [x].concat(S.map(function(s){return fmt(s.v[i]);}));}));
+    P.draw(false);onResize(P.plot,function(){P.draw(false);});once(P.svg,function(a){if(a)P.draw(true);});
+  }
+
+  // ---------- Figure 4: retrieval budget (small multiples) ----------
+  function budget(root){
+    var n=[1,2,3], st={hidden:{},scale:'lin'};
+    var W0={k:'WorldMem',c:'#1f77b4',m:'o'}, O0={k:'CovRAG (ours)',c:'#ff7f0e',m:'s',w:2.6,top:true};
+    var panels=[
+      {t:'MEt3R',dir:'↓',lower:true,wm:[0.413,0.141,0.134],ours:[0.107,0.100,0.097]},
+      {t:'LPIPS',dir:'↓',lower:true,wm:[0.554,0.198,0.192],ours:[0.164,0.156,0.153]},
+      {t:'PSNR',dir:'↑',lower:false,wm:[12.20,17.96,18.09],ours:[18.45,18.54,18.65]}];
+    var ctl=h('div','chart-ctl');root.appendChild(ctl);
+    var grid=h('div','multi');root.appendChild(grid);var P=[];
+    panels.forEach(function(p){var cell=h('div','cell','<div class="ptitle">'+p.t+' <span>'+p.dir+'</span></div>');grid.appendChild(cell);
+      var S=[Object.assign({v:p.wm},W0),Object.assign({v:p.ours},O0)];
+      P.push(LinePanel(cell,{series:S,x:n,xName:'n =',xLabel:'Retrieved frames n',lowerBetter:p.lower,xTick:function(){return true;},
+        M:{l:44,r:16,t:12,b:40},aspect:0.78,minH:200,maxH:260,minW:200,mr:4.2,
+        vFmt:function(v){return p.t==='PSNR'?v.toFixed(2):v.toFixed(3);},yFmt:function(v){return p.t==='PSNR'?v:v.toFixed(2);},
+        aria:p.t+' versus retrieval budget n = 1, 2, 3. WorldMem '+p.wm.join(', ')+'; CovRAG '+p.ours.join(', ')+'.'},st));});
+    legend(ctl,[W0,O0],st.hidden,function(){P.forEach(function(x){x.draw(false);});});
+    dataTable(root,['n','Method'].concat(panels.map(function(p){return p.t+' '+p.dir;})),
+      [].concat.apply([],n.map(function(x,i){return [[x,'WorldMem'].concat(panels.map(function(p){return p.wm[i];})),[x,'CovRAG (ours)'].concat(panels.map(function(p){return p.ours[i];}))];})));
+    P.forEach(function(x){x.draw(false);onResize(x.plot,function(){x.draw(false);});});
+    once(grid,function(a){if(a)P.forEach(function(x){x.draw(true);});});
+  }
+
+  // ---------- Figure 1 (b): consistency and efficiency bars ----------
+  function bars(root){
+    var G='#d9d4ce', GS='#a69c92', C='#8fd18a', CS='#2ca02c';
+    var defs=[
+      {t:'Geometric consistency',sub:'MEt3R ↓ on DL3DV10K',v:[0.315,0.316,0.224],dec:3,ref:1,note:'29.1% better',unit:''},
+      {t:'Efficiency',sub:'Average generation time per frame (s) ↓',v:[45.40,8.43,8.70],dec:2,ref:0,note:'5.21× faster',unit:' s'}];
+    var cats=['VMem','WorldMem','CovRAG'];
+    defs.forEach(function(d){
+      var cell=h('div','bar-cell','<div class="ptitle">'+d.t+'</div><div class="psub">'+d.sub+'</div>');root.appendChild(cell);
+      var plot=h('div','plot'),svg=document.createElementNS(NS,'svg'),tip=h('div','tip');tip.hidden=true;plot.appendChild(svg);plot.appendChild(tip);cell.appendChild(plot);
+      svg.setAttribute('role','img');svg.setAttribute('aria-label',d.t+': '+cats.map(function(c,i){return c+' '+d.v[i]+d.unit;}).join(', ')+'. CovRAG is '+d.note+'.');
+      function draw(animate){
+        var W=Math.max(220,plot.clientWidth),H=Math.round(Math.max(190,Math.min(250,W*0.72))),M={l:40,r:8,t:26,b:26};
+        svg.setAttribute('viewBox','0 0 '+W+' '+H);svg.setAttribute('width',W);svg.setAttribute('height',H);svg.innerHTML='';
+        var tk=nice(0,Math.max.apply(null,d.v)*1.08,4),hi=tk[tk.length-1],Y=function(v){return M.t+(H-M.t-M.b)*(1-v/hi);};
+        tk.forEach(function(t){el(svg,'line',{x1:M.l,x2:W-M.r,y1:Y(t),y2:Y(t),'class':'grid'});el(svg,'text',{x:M.l-6,y:Y(t)+4,'class':'ax','text-anchor':'end'}).textContent=t;});
+        var bw=(W-M.l-M.r)/3, barW=Math.min(54,bw*0.5);
+        var bx=function(i){return M.l+bw*i+bw/2;};
+        var tops=[];
+        d.v.forEach(function(v,i){var ours=i===2,x=bx(i)-barW/2,y=Y(v),r=el(svg,'rect',{x:x,width:barW,y:Y(0),height:0,rx:3,fill:ours?C:G,stroke:ours?CS:GS,'stroke-width':1.2});
+          var lab=el(svg,'text',{x:bx(i),y:y-7,'class':'bval'+(ours?' ours':''),'text-anchor':'middle'});
+          el(svg,'text',{x:bx(i),y:H-M.b+17,'class':'ax'+(ours?' oursx':''),'text-anchor':'middle'}).textContent=cats[i];
+          function set(f){var hh=(Y(0)-y)*f;r.setAttribute('y',Y(0)-hh);r.setAttribute('height',hh);lab.setAttribute('y',Y(0)-hh-7);lab.textContent=(v*f).toFixed(d.dec);}
+          if(animate){var t0=null;(function step(ts){if(!t0)t0=ts;var p=Math.min(1,(ts-t0)/(900+i*180));p=1-Math.pow(1-p,3);set(p);if(p<1)requestAnimationFrame(step);})(performance.now());}
+          else set(1);
+          r.addEventListener('pointerenter',function(){tip.innerHTML='<b>'+d.sub+'</b><span>'+cats[i]+'<em>'+v.toFixed(d.dec)+d.unit+'</em></span>';tip.hidden=false;placeTip(tip,plot,bx(i)/W*plot.clientWidth);});
+          r.addEventListener('pointerleave',function(){tip.hidden=true;});
+          tops.push(y);});
+        // annotation: dashed guides from the reference bar to CovRAG and the headline gain
+        var g=el(svg,'g',{'class':'anno'}),yr=tops[d.ref],yo=tops[2],ax=bx(2)+barW/2+10;
+        el(g,'line',{x1:bx(d.ref)+barW/2,x2:ax+4,y1:yr,y2:yr,'class':'guide'});el(g,'line',{x1:bx(2)+barW/2,x2:ax+4,y1:yo,y2:yo,'class':'guide'});
+        el(g,'line',{x1:ax,x2:ax,y1:yr+2,y2:yo-6,'class':'arrow'});el(g,'path',{d:'M'+(ax-4)+','+(yo-8)+' L'+ax+','+(yo-1)+' L'+(ax+4)+','+(yo-8)+'Z','class':'arrowhead'});
+        var pill=el(g,'rect',{rx:3,'class':'pill'}), tt=el(g,'text',{x:ax+4,y:Math.min(yr,yo)-12,'class':'note','text-anchor':'end'});tt.textContent=d.note;
+        var bb=tt.getBBox();pill.setAttribute('x',bb.x-6);pill.setAttribute('y',bb.y-3);pill.setAttribute('width',bb.width+12);pill.setAttribute('height',bb.height+6);
+        if(animate){g.style.opacity=0;g.style.transition='opacity .5s ease 1.2s';g.getBoundingClientRect();g.style.opacity=1;}
+      }
+      draw(false);onResize(plot,function(){draw(false);});once(svg,function(a){if(a)draw(true);});
+    });
+  }
+
+  // ---------- Figure 4: ablation (horizontal bars, MEt3R) ----------
+  function ablate(root){
+    var G='#d9d4ce', GS='#a69c92', C='#8fd18a', CS='#2ca02c', MAX=0.16;
+    var rows=[{id:'(a)',k:'FoV + independent',v:0.141},{id:'(b)',k:'FoV + residual',v:0.130},{id:'(c)',k:'Coverage + residual',v:0.100,ours:true}];
+    var cell=h('div','bar-cell','<div class="ptitle">Ablation <span>MEt3R &darr;</span></div><div class="psub">Evidence + selection rule · RealEstate10K</div>');root.appendChild(cell);
+    var plot=h('div','plot'),svg=document.createElementNS(NS,'svg'),tip=h('div','tip');tip.hidden=true;plot.appendChild(svg);plot.appendChild(tip);cell.appendChild(plot);
+    svg.setAttribute('role','img');svg.setAttribute('aria-label','Ablation MEt3R: '+rows.map(function(r){return r.id+' '+r.k+' '+r.v;}).join(', ')+'.');
+    function draw(animate){
+      var W=Math.max(260,plot.clientWidth),narrow=W<420,M={l:narrow?118:160,r:56,t:8,b:46},tgt=Math.max(250,Math.min(380,Math.round(W*0.62))),rowH=Math.max(48,Math.min(96,Math.round((tgt-M.t-M.b-40)/rows.length))),bh=Math.min(34,22+Math.round((rowH-48)*0.3)),H=M.t+M.b+rowH*rows.length;
+      svg.setAttribute('viewBox','0 0 '+W+' '+H);svg.setAttribute('width',W);svg.setAttribute('height',H);svg.innerHTML='';
+      var X=function(v){return M.l+(W-M.l-M.r)*v/MAX;};
+      [0,0.05,0.10,0.15].forEach(function(t){el(svg,'line',{x1:X(t),x2:X(t),y1:M.t,y2:H-M.b,'class':t?'grid':'base'});
+        el(svg,'text',{x:X(t),y:H-M.b+17,'class':'ax','text-anchor':'middle'}).textContent=t.toFixed(2);});
+      el(svg,'text',{x:(M.l+W-M.r)/2,y:H-4,'class':'axt','text-anchor':'middle'}).textContent='MEt3R (lower is better)';
+      rows.forEach(function(r,i){var yc=M.t+rowH*i+rowH/2;
+        var lab=el(svg,'text',{x:M.l-10,y:yc+4,'class':'lab'+(r.ours?' ours':''),'text-anchor':'end'});
+        lab.innerHTML='<tspan class="ax">'+r.id+'</tspan> '+(narrow?r.k.replace('independent','indep.').replace('residual','resid.'):r.k);
+        var b=el(svg,'rect',{x:X(0),y:yc-bh/2,height:bh,width:0,rx:3,fill:r.ours?C:G,stroke:r.ours?CS:GS,'stroke-width':1.2});
+        var v=el(svg,'text',{x:X(0)+6,y:yc+4,'class':'bval'+(r.ours?' ours':'')});
+        function set(f){var w=X(r.v*f)-X(0);b.setAttribute('width',w);v.setAttribute('x',X(0)+w+6);v.textContent=(r.v*f).toFixed(3);}
+        if(animate){var t0=null;(function step(ts){if(!t0)t0=ts;var p=Math.max(0,Math.min(1,(ts-t0)/(800+i*150)));p=1-Math.pow(1-p,3);set(p);if(p<1)requestAnimationFrame(step);})(performance.now());}else set(1);
+        var hit=el(svg,'rect',{x:0,y:yc-rowH/2,width:W,height:rowH,fill:'transparent'});
+        hit.addEventListener('pointerenter',function(){tip.innerHTML='<b>'+r.id+' '+r.k+'</b><span>MEt3R<em>'+r.v.toFixed(3)+'</em></span>';tip.hidden=false;tip.style.top=(yc+14)+'px';placeTip(tip,plot,X(r.v)/W*plot.clientWidth);});
+        hit.addEventListener('pointerleave',function(){tip.hidden=true;tip.style.top='';});});
+    }
+    dataTable(root,['ID','Evidence','Selection','MEt3R ↓','LPIPS ↓'],[['(a)','FoV overlap','Independent','0.141','0.198'],['(b)','FoV overlap','Residual','0.130','0.187'],['—','Coverage','Independent','0.149','0.210'],['(c)','Coverage','Residual','<b>0.100</b>','<b>0.156</b>']]);
+    draw(false);onResize(plot,function(){draw(false);});once(svg,function(a){if(a)draw(true);});
+  }
+
+  // ---------- Figure 6: longer rollouts (small multiples, lines) ----------
+  function rollout(root){
+    var frames=[60,80,100,120], st={hidden:{},scale:'lin'};
+    var W0={k:'WorldMem (FoV overlap)',short:'WorldMem',c:'#1f77b4',m:'o'}, O0={k:'CovRAG (ours)',short:'CovRAG',c:'#ff7f0e',m:'s',w:2.6,top:true};
+    var panels=[
+      {t:'PSNR',dir:'↑',dec:2,wm:[17.24,17.60,16.57,15.72],ours:[18.46,19.33,19.12,18.22]},
+      {t:'FVD',dir:'↓',dec:2,wm:[370.29,455.27,449.64,573.92],ours:[352.64,444.81,424.42,494.36]}];
+    var extra={MEt3R:{wm:[0.162,0.186,0.216,0.240],ours:[0.102,0.121,0.137,0.169]},LPIPS:{wm:[0.233,0.249,0.288,0.353],ours:[0.171,0.171,0.185,0.230]}};
+    var ctl=h('div','chart-ctl');root.appendChild(ctl);
+    var grid=h('div','multi2');root.appendChild(grid);var P=[];
+    panels.forEach(function(p){var cell=h('div','cell','<div class="ptitle">'+p.t+' <span>'+p.dir+'</span></div>');grid.appendChild(cell);
+      var S=[Object.assign({v:p.wm},W0),Object.assign({v:p.ours},O0)];
+      P.push(LinePanel(cell,{series:S,x:frames,xName:'Frames:',xLabel:'Generated frames',xTick:function(){return true;},
+        M:{l:48,r:16,t:12,b:40},aspect:0.55,minH:200,maxH:260,minW:200,mr:4.2,
+        vFmt:function(v){return v.toFixed(p.dec);},yFmt:function(v){return v;},
+        aria:p.t+' versus generated frames 60, 80, 100, 120. WorldMem '+p.wm.join(', ')+'; CovRAG '+p.ours.join(', ')+'.'},st));});
+    legend(ctl,[W0,O0],st.hidden,function(){P.forEach(function(x){x.draw(false);});});
+    dataTable(root,['Frames','Method','PSNR ↑','MEt3R ↓','LPIPS ↓','FVD ↓'],[].concat.apply([],frames.map(function(f,i){return [
+      [f,'WorldMem',panels[0].wm[i].toFixed(2),extra.MEt3R.wm[i].toFixed(3),extra.LPIPS.wm[i].toFixed(3),panels[1].wm[i].toFixed(2)],
+      [f,'CovRAG (ours)','<b>'+panels[0].ours[i].toFixed(2)+'</b>','<b>'+extra.MEt3R.ours[i].toFixed(3)+'</b>','<b>'+extra.LPIPS.ours[i].toFixed(3)+'</b>','<b>'+panels[1].ours[i].toFixed(2)+'</b>']];})));
+    P.forEach(function(x){x.draw(false);onResize(x.plot,function(){x.draw(false);});});
+    once(grid,function(a){if(a)P.forEach(function(x){x.draw(true);});});
+  }
+
+  // ---------- plug-in results: relative improvement over the base model ----------
+  function plugin(root){
+    var sets=[
+      {t:'WorldPlay-8B on SpatialVID',sub:'Dynamic scenes',base:'WorldPlay-8B',rows:[['PSNR',14.3,14.9,1,1],['SSIM',0.390,0.411,3,1],['LPIPS',0.373,0.333,3,-1],['FVD',418.44,376.83,2,-1]]},
+      {t:'GEN3C on RealEstate10K',sub:'3D conditioning',base:'GEN3C',rows:[['PSNR',14.2,17.6,1,1],['SSIM',0.572,0.675,3,1],['LPIPS',0.519,0.349,3,-1],['MEt3R',0.377,0.251,3,-1]]}];
+    var MAX=40;
+    sets.forEach(function(s){
+      var cell=h('div','pl-cell','<div class="ptitle">'+s.t+'</div><div class="psub">'+s.sub+' · improvement over '+s.base+'</div>');root.appendChild(cell);
+      var plot=h('div','plot'),svg=document.createElementNS(NS,'svg'),tip=h('div','tip');tip.hidden=true;plot.appendChild(svg);plot.appendChild(tip);cell.appendChild(plot);
+      svg.setAttribute('role','img');svg.setAttribute('aria-label','+CovRAG on '+s.base+': '+s.rows.map(function(r){return r[0]+' '+r[1]+' to '+r[2];}).join(', ')+'.');
+      function draw(animate){
+        var W=Math.max(260,plot.clientWidth),narrow=W<480,rowH=40,M={l:64,r:narrow?58:128,t:6,b:26},H=M.t+M.b+rowH*s.rows.length;
+        svg.setAttribute('viewBox','0 0 '+W+' '+H);svg.setAttribute('width',W);svg.setAttribute('height',H);svg.innerHTML='';
+        var X=function(p){return M.l+(W-M.l-M.r)*p/MAX;};
+        [0,10,20,30,40].forEach(function(p){el(svg,'line',{x1:X(p),x2:X(p),y1:M.t,y2:H-M.b,'class':p?'grid':'base'});
+          el(svg,'text',{x:X(p),y:H-M.b+16,'class':'ax','text-anchor':'middle'}).textContent=p+'%';});
+        s.rows.forEach(function(r,i){var gain=(r[2]-r[1])/r[1]*100*r[4],yc=M.t+rowH*i+rowH/2;
+          el(svg,'text',{x:M.l-10,y:yc+4,'class':'lab','text-anchor':'end'}).textContent=r[0]+(r[4]>0?' ↑':' ↓');
+          var b=el(svg,'rect',{x:X(0),y:yc-9,height:18,width:0,rx:3,fill:'#8fd18a',stroke:'#2ca02c','stroke-width':1.2});
+          var v=el(svg,'text',{x:X(0)+6,y:yc+4,'class':'bval ours'});
+          if(!narrow)el(svg,'text',{x:W-M.r+10,y:yc+4,'class':'val'}).textContent=r[1].toFixed(r[3])+' → '+r[2].toFixed(r[3]);
+          function set(f){var w=X(gain*f)-X(0);b.setAttribute('width',w);v.setAttribute('x',X(0)+w+6);v.textContent=(r[4]>0?'+':'−')+(gain*f).toFixed(1)+'%';}
+          if(animate){var t0=null;(function step(ts){if(!t0)t0=ts;var p=Math.max(0,Math.min(1,(ts-t0)/(800+i*150)));p=1-Math.pow(1-p,3);set(p);if(p<1)requestAnimationFrame(step);})(performance.now());}else set(1);
+          var hit=el(svg,'rect',{x:0,y:yc-rowH/2,width:W,height:rowH,fill:'transparent'});
+          hit.addEventListener('pointerenter',function(){tip.innerHTML='<b>'+r[0]+(r[4]>0?' (higher is better)':' (lower is better)')+'</b><span>'+s.base+'<em>'+r[1].toFixed(r[3])+'</em></span><span>+ CovRAG<em>'+r[2].toFixed(r[3])+'</em></span>';
+            tip.hidden=false;tip.style.top=(yc+14)+'px';placeTip(tip,plot,X(Math.min(gain,MAX))/W*plot.clientWidth);});
+          hit.addEventListener('pointerleave',function(){tip.hidden=true;tip.style.top='';});});
+      }
+      dataTable(cell,['Metric',s.base,'+ CovRAG'],s.rows.map(function(r){return [r[0]+(r[4]>0?' ↑':' ↓'),r[1].toFixed(r[3]),r[2].toFixed(r[3])];}));
+      draw(false);onResize(plot,function(){draw(false);});once(svg,function(a){if(a)draw(true);});
+    });
+  }
+
+  // ---------- Figure 2 (b): residual coverage gain, step by step ----------
+  function stepper(root){
+    var V=[59,85,94], steps=root.querySelectorAll('.st-ctl button[data-k]'), imgs=root.querySelectorAll('.st-view img'),
+        cnt=root.querySelector('.st-count b'), slots=root.querySelectorAll('.st-mem .slot'), segs=root.querySelectorAll('.st-bar i'),
+        cap=root.querySelector('.st-cap'), cur=0, shown=59, timer=null;
+    var CAP=['The three temporal context frames already cover <b>59%</b> of the target view (grey). The rest is unseen.',
+             'Retrieve #1 (frame 32) is the memory with the largest <b>residual</b> gain: it adds <b>+26 pp</b> (red).',
+             'Retrieve #2 (frame 38) is scored only on what is still missing: <b>+9 pp</b> (blue). Frames that repeat the context would score zero.'];
+    function count(to){var from=shown,t0=null;if(REDUCED){shown=to;cnt.textContent=to;return;}
+      (function f(ts){if(!t0)t0=ts;var p=Math.min(1,(ts-t0)/700);p=1-Math.pow(1-p,3);shown=Math.round(from+(to-from)*p);cnt.textContent=shown;if(p<1)requestAnimationFrame(f);})(performance.now());}
+    function go(k){cur=k;imgs.forEach(function(im,i){im.style.opacity=i<=k?1:0;});
+      steps.forEach(function(b){b.setAttribute('aria-pressed',String(+b.dataset.k===k));});
+      slots.forEach(function(s,i){s.classList.toggle('on',i<k);});
+      segs.forEach(function(s,i){s.style.width=(i<=k?[59,26,9][i]:0)+'%';});
+      cap.innerHTML=CAP[k];count(V[k]);}
+    steps.forEach(function(b){b.onclick=function(){stop();go(+b.dataset.k);};});
+    var play=root.querySelector('.st-play');
+    function stop(){if(timer){clearInterval(timer);timer=null;}play.setAttribute('aria-pressed','false');}
+    function run(){stop();go(0);play.setAttribute('aria-pressed','true');var k=0;timer=setInterval(function(){k++;go(k);if(k>=2)stop();},1700);}
+    play.onclick=function(){timer?stop():run();};
+    go(0);once(root,function(a){if(a)setTimeout(run,400);},0.5);
+  }
+
+  // ---------- RE10K: drag-to-compare revisited view ----------
+  function compare(root){
+    var d=root.dataset, stage=h('div','cmp-stage'), base=h('img','cmp-base'), ours=h('img','cmp-ours'), line=h('div','cmp-line'),
+        knob=h('div','cmp-knob','<i class="fa-solid fa-arrows-left-right" aria-hidden="true"></i>'), lb=h('span','cmp-lab l'), lr=h('span','cmp-lab r','CovRAG');
+    var opts=[[d.bname,d.base],['Ground truth',d.gt],['First view (frame 0)',d.f0]];
+    base.src=d.base;base.alt='';ours.src=d.ours;ours.alt='CovRAG at the revisited view';base.loading=ours.loading='lazy';
+    knob.setAttribute('role','slider');knob.setAttribute('tabindex','0');knob.setAttribute('aria-label','Comparison divider');knob.setAttribute('aria-valuemin','0');knob.setAttribute('aria-valuemax','100');
+    [base,ours,line,knob,lb,lr].forEach(function(e){stage.appendChild(e);});
+    var bar=h('div','cmp-bar','<span class="cmp-hint">Left side</span>'), seg=h('div','seg');
+    opts.forEach(function(o,i){var b=h('button',null,o[0]);b.type='button';b.setAttribute('aria-pressed',String(i===0));
+      b.onclick=function(){base.src=o[1];lb.textContent=o[0];seg.querySelectorAll('button').forEach(function(x){x.setAttribute('aria-pressed',String(x===b));});};seg.appendChild(b);});
+    bar.appendChild(seg);root.appendChild(bar);root.appendChild(stage);lb.textContent=d.bname;
+    var pos=50;function set(p){pos=Math.max(0,Math.min(100,p));ours.style.clipPath='inset(0 0 0 '+pos+'%)';line.style.left=knob.style.left=pos+'%';knob.setAttribute('aria-valuenow',Math.round(pos));}
+    function fromEv(ev){var r=stage.getBoundingClientRect();set((ev.clientX-r.left)/r.width*100);}
+    var drag=false;stage.addEventListener('pointerdown',function(ev){drag=true;stage.setPointerCapture(ev.pointerId);fromEv(ev);});
+    stage.addEventListener('pointermove',function(ev){if(drag)fromEv(ev);});stage.addEventListener('pointerup',function(){drag=false;});
+    knob.addEventListener('keydown',function(ev){if(ev.key==='ArrowLeft'){set(pos-5);ev.preventDefault();}if(ev.key==='ArrowRight'){set(pos+5);ev.preventDefault();}});
+    set(50);
+    once(stage,function(a){if(!a)return;var t0=null;(function f(ts){if(drag)return;if(!t0)t0=ts;var p=(ts-t0)/1800;if(p>=1){set(50);return;}
+      set(50+22*Math.sin(p*Math.PI*2)*(1-p*0.3));requestAnimationFrame(f);})(performance.now());},0.6);
+  }
+
+
+  // ---------- Figure 1 (a): scrub through the rollouts ----------
+  function scrub(root){
+    var EX=[
+      {tab:'Occlusion',base:'WorldMem',o:'f1a_ours',b:'f1a_wmem',t0:24,t1:176,base0:24,cols:16,rows:10,keys:[60,104,140],labels:['seen','occluded','reappears'],blabels:['seen','occluded','disappear'],
+       bo:[[0.524,0.274,0.155,0.327,0],[0.372,0.251,0.126,0.26,1],[0.252,0.338,0.132,0.265,0]],
+       bb:[[0.536,0.284,0.157,0.313,0],[0.444,0.26,0.125,0.255,1],[0.342,0.313,0.125,0.25,1]],
+       cap:'The stool behind the stone table is <b>occluded</b> and later <b>reappears</b>: CovRAG brings it back, WorldMem loses it.'},
+      {tab:'Out of frame',base:'VMem',o:'f1b_ours',b:'f1b_vmem',t0:0,t1:188,base0:0,cols:16,rows:12,keys:[8,116,168],labels:['seen','out of frame','reappears'],blabels:['seen','out of frame','disappear'],
+       bo:[[0.141,0.113,0.535,0.484,0],null,[0.1,0.02,0.82,0.3,0]],
+       bb:[[0.168,0.1,0.53,0.485,0],null,[0.09,0.034,0.812,0.534,1]],
+       cap:'The pillows leave the frame and <b>reappear</b> in the basket: CovRAG keeps them, VMem returns an empty basket.'}];
+    var tabs=h('div','seg scrub-tabs'),view=h('div','scrub-view'),tl=h('div','scrub-tl'),cap=h('p','scrub-cap');
+    var P={o:h('div','pane'),b:h('div','pane')};
+    ['b','o'].forEach(function(k){P[k].innerHTML='<div class="spr"></div><div class="boxes"></div><span class="tag'+(k==='o'?' ours':'')+'"></span>';view.appendChild(P[k]);});
+    var play=h('button','sc-play','<i class="fa-solid fa-pause" aria-hidden="true"></i>');play.type='button';play.setAttribute('aria-label','Play or pause');
+    var track=h('div','sc-track','<div class="sc-fill"></div><div class="sc-keys"></div><div class="sc-head"></div>'),fr=h('span','sc-fr');
+    track.setAttribute('role','slider');track.setAttribute('tabindex','0');track.setAttribute('aria-label','Time');
+    tl.appendChild(play);tl.appendChild(track);tl.appendChild(fr);
+    root.appendChild(tabs);root.appendChild(view);root.appendChild(tl);root.appendChild(cap);
+    var ex=null,t=0,playing=true,visible=false,loaded=false,timer=null,hold=0;
+    EX.forEach(function(e,i){var b=h('button',null,e.tab);b.type='button';b.setAttribute('aria-pressed',String(i===0));
+      b.onclick=function(){tabs.querySelectorAll('button').forEach(function(x){x.setAttribute('aria-pressed',String(x===b));});load(e);};tabs.appendChild(b);});
+    function frac(v){return (v-ex.t0)/(ex.t1-ex.t0)*100;}
+    function load(e){ex=e;t=e.t0;P.o.querySelector('.tag').textContent='CovRAG (ours)';P.b.querySelector('.tag').textContent=e.base;cap.innerHTML=e.cap;
+      ['o','b'].forEach(function(k){var sp=P[k].querySelector('.spr');sp.style.backgroundImage=loaded?'url(static/interactive/'+e[k]+'.jpg)':'';sp.style.backgroundSize=(e.cols*100)+'% '+(e.rows*100)+'%';});
+      var K=track.querySelector('.sc-keys');K.innerHTML='';
+      var nl=0;e.keys.forEach(function(kf,i){var m=h('button','sc-key'+(e.labels[i]?' lab'+((nl++)%2?' below':''):''),e.labels[i]?'<span>'+e.labels[i]+'</span>':'');m.type='button';m.style.left=frac(kf)+'%';
+        m.setAttribute('aria-label','Jump to '+(kf/20).toFixed(1)+' s'+(e.labels[i]?' ('+e.labels[i]+')':''));m.onclick=function(ev){ev.stopPropagation();setPlaying(false);show(kf);};K.appendChild(m);});
+      show(t);}
+    function box(pane,bx,k,lab){var B=pane.querySelector('.boxes');B.innerHTML='';
+      if(!bx){if(lab){var f=h('div','flab '+(k==='o'?'ok':'bad'),'<i class="fa-solid fa-arrow-up" aria-hidden="true"></i> '+lab);B.appendChild(f);}return;}
+      var d=h('div','bx '+(k==='o'?'ok':'bad')+(bx[4]?' dash':'')+(bx[1]<0.12?' in':''));d.style.left=bx[0]*100+'%';d.style.top=bx[1]*100+'%';d.style.width=bx[2]*100+'%';d.style.height=bx[3]*100+'%';
+      if(lab)d.innerHTML='<span>'+lab+'</span>';B.appendChild(d);}
+    function show(v){t=v;var i=v-ex.base0,x=(i%ex.cols)/(ex.cols-1)*100,y=Math.floor(i/ex.cols)/(ex.rows-1)*100;
+      ['o','b'].forEach(function(k){P[k].querySelector('.spr').style.backgroundPosition=x+'% '+y+'%';});
+      var near=ex.keys.indexOf(v);
+      box(P.o,near>=0?ex.bo[near]:null,'o',near>=0?ex.labels[near]:'');box(P.b,near>=0?ex.bb[near]:null,'b',near>=0?ex.blabels[near]:'');
+      track.querySelector('.sc-head').style.left=frac(v)+'%';track.querySelector('.sc-fill').style.width=frac(v)+'%';
+      track.setAttribute('aria-valuenow',v);track.setAttribute('aria-valuetext',(v/20).toFixed(1)+' s');fr.textContent=(v/20).toFixed(1)+' s';
+      track.querySelectorAll('.sc-key').forEach(function(m,j){m.classList.toggle('on',ex.keys[j]<=v);});}
+    function tick(){if(!playing||!visible)return;if(hold>0){hold--;return;}
+      var n=t+1>ex.t1?ex.t0:t+1;show(n);if(ex.keys.indexOf(n)>=0)hold=REDUCED?0:24;}
+    function setPlaying(p){playing=p;play.innerHTML='<i class="fa-solid fa-'+(p?'pause':'play')+'" aria-hidden="true"></i>';}
+    play.onclick=function(){setPlaying(!playing);};
+    function fromEv(ev){var r=track.getBoundingClientRect(),p=Math.max(0,Math.min(1,(ev.clientX-r.left)/r.width));show(Math.round(ex.t0+p*(ex.t1-ex.t0)));}
+    var drag=false;track.addEventListener('pointerdown',function(ev){drag=true;setPlaying(false);track.setPointerCapture(ev.pointerId);fromEv(ev);});
+    track.addEventListener('pointermove',function(ev){if(drag)fromEv(ev);});track.addEventListener('pointerup',function(){drag=false;});
+    track.addEventListener('keydown',function(ev){if(ev.key==='ArrowRight'){setPlaying(false);show(Math.min(ex.t1,t+1));ev.preventDefault();}
+      if(ev.key==='ArrowLeft'){setPlaying(false);show(Math.max(ex.t0,t-1));ev.preventDefault();}});
+    load(EX[0]);if(REDUCED)setPlaying(false);
+    var io=('IntersectionObserver' in window)?new IntersectionObserver(function(es){visible=es[0].isIntersecting;
+      if(visible&&!loaded){loaded=true;load(ex);}},{threshold:0.2}):null;
+    if(io)io.observe(root);else{visible=true;loaded=true;load(ex);}
+    timer=setInterval(tick,50);
+  }
+
+  // ---------- Figure 2 (a): animated pipeline ----------
+  function pipeline(root){
+    var I=function(n){return 'static/interactive/'+n+'.jpg';};
+    var th=function(n,cls,alt){return '<div class="th '+(cls||'')+'"><img src="'+I(n)+'" alt="'+(alt||'')+'" loading="lazy"></div>';};
+    var H=['p_h1','p_h2','p_h3','p_h4'];
+    // residual coverage gain (% of the target view) per greedy round; frames 3 and 4 are the paper's +26% and +9%,
+    // the remaining values are illustrative
+    var R1=[3,5,26,15], R2=[2,3,null,9], COV=[59,85,94], MAXG=30;
+    var down='<svg class="pp-down" width="14" height="30" viewBox="0 0 14 30" aria-hidden="true"><line x1="7" y1="0" x2="7" y2="21" stroke="currentColor" stroke-width="2"/><path d="M1.5 20 L12.5 20 L7 29 Z" fill="currentColor"/></svg>';
+    root.innerHTML=
+      '<div class="pp-top"><div class="seg pp-steps" role="group" aria-label="Pipeline steps"></div><button type="button" class="pp-replay"><i class="fa-solid fa-rotate-right" aria-hidden="true"></i> Replay</button></div>'+
+      '<div class="pp-grid">'+
+        '<div class="pp-mem pp-panel" data-tip="0">'+
+          '<div class="pp-h">Historical frames <em>memory bank</em></div><div class="pp-row hist">'+H.map(function(n,i){return th(n,'h'+i,'Historical frame '+(i+1));}).join('')+'</div>'+
+          '<div class="pp-vggt">'+down+'<span>VGGT</span></div>'+
+          '<div class="pp-h">Depth maps <em>sliding-window cache</em></div><div class="pp-row dep">'+['p_d1','p_d2','p_d3','p_d4'].map(function(n,i){return th(n,'d'+i,'Depth map '+(i+1));}).join('')+'</div>'+
+        '</div>'+
+        '<div class="pp-flow f1" aria-hidden="true"></div>'+
+        '<div class="pp-rag" data-tip="1">'+
+          '<div class="pp-rh"><b>Coverage-maximizing RAG</b><span class="pp-round">Residual coverage gain</span></div>'+
+          '<div class="pp-scores">'+H.map(function(n,i){return '<div class="pp-sc s'+i+'"><img src="'+I(n)+'" alt=""><span class="nm">frame '+(i+1)+'</span><div class="trk"><i></i></div><span class="v">&mdash;</span><span class="bd"></span></div>';}).join('')+'</div>'+
+          '<div class="pp-cov">target covered <b>59</b>%<div class="pp-cbar"><i class="g"></i><i class="r"></i><i class="b"></i></div></div>'+
+          '<button type="button" class="pp-link">See it step by step <i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>'+
+          down+
+        '</div>'+
+        '<div class="pp-ar pp-panel" data-tip="2">'+
+          '<div class="pp-h center">Autoregressive diffusion model</div>'+
+          '<div class="pp-in"><div class="pp-col ctx"><div class="pp-sub">Context frames</div><div class="pp-row">'+['p_c1','p_c2','p_c3'].map(function(n,i){return th(n,'','Context frame '+(i+1));}).join('')+'</div></div>'+
+          '<div class="pp-col ret"><div class="pp-sub">Retrieved frames</div><div class="pp-row"><div class="th slot r0"></div><div class="th slot r1"></div></div></div>'+
+          '<div class="pp-flow f3" aria-hidden="true"></div>'+
+          '<div class="pp-col tgt"><div class="pp-sub">Target frame</div><div class="pp-row">'+th('p_c4','gen','Generated target frame')+'</div></div></div>'+
+        '</div>'+
+      '</div><p class="pp-cap" aria-live="polite"></p>';
+    var STEPS=['Encode','Score','Retrieve','Generate'];
+    var CAP=['Past frames are kept in a <b>memory bank</b>. Press play or pick a step.',
+      '<b>Encode.</b> VGGT estimates depth for the memory frames; depth is cached in a sliding window, so each frame is processed once.',
+      '<b>Score.</b> Each memory is warped into the target view and scored by the <b>uncovered</b> pixels it adds. The best one is taken, then the rest are re-scored against the new coverage.',
+      '<b>Retrieve.</b> The two selected frames join the temporal context as <b>retrieved frames</b>.',
+      '<b>Generate.</b> The autoregressive diffusion model generates the target frame from the context and retrieved frames.'];
+    var TIP=['The memory bank: every past frame and its cached depth map.','Greedy selection by marginal coverage: one frame per round, re-scored after every pick.','The video model itself is unchanged: CovRAG only decides which frames it conditions on.'];
+    var steps=root.querySelector('.pp-steps'),cap=root.querySelector('.pp-cap'),cur=0,timers=[],shown=59;
+    var rows=root.querySelectorAll('.pp-sc'),hist=root.querySelectorAll('.hist .th'),round=root.querySelector('.pp-round'),covb=root.querySelector('.pp-cov b'),cseg=root.querySelectorAll('.pp-cbar i');
+    STEPS.forEach(function(s,i){var b=h('button',null,'<span>'+(i+1)+'</span> '+s);b.type='button';b.setAttribute('aria-pressed','false');b.onclick=function(){clear();go(i+1,true);};steps.appendChild(b);});
+    function later(fn,ms){timers.push(setTimeout(fn,ms));}
+    function clear(){timers.forEach(clearTimeout);timers=[];root.querySelectorAll('.pp-fly').forEach(function(f){f.remove();});}
+    function cov(to,anim){var from=shown;if(!anim||REDUCED){shown=to;covb.textContent=to;}else{var t0=null;(function f(ts){if(!t0)t0=ts;var p=Math.min(1,(ts-t0)/600);shown=Math.round(from+(to-from)*(1-Math.pow(1-p,3)));covb.textContent=shown;if(p<1)requestAnimationFrame(f);})(performance.now());}
+      var k=COV.indexOf(to);cseg.forEach(function(s,i){s.style.width=(i<=k?[59,26,9][i]:0)+'%';});}
+    function setRow(i,v,state,prev){var r=rows[i];r.querySelector('.trk i').style.width=(v==null?0:v/MAXG*100)+'%';
+      if(v!=null)r.querySelector('.v').innerHTML=(prev!=null?'<s>+'+prev+' pp</s> ':'')+'+'+v+' pp';r.classList.remove('win','used');if(state)r.classList.add(state);}
+    function badge(i,n){rows[i].querySelector('.bd').textContent=n?'#'+n:'';rows[i].querySelector('.bd').className='bd'+(n?' b'+n:'');hist[i].classList.toggle('pick',!!n);
+      if(n){hist[i].dataset.n=n;}}
+    function resetScores(){rows.forEach(function(r,i){r.querySelector('.trk i').style.width='0';r.querySelector('.v').innerHTML='&mdash;';r.classList.remove('win','used');badge(i,0);});
+      round.textContent='Residual coverage gain';cov(59,false);}
+    function scoreFinal(){R2.forEach(function(v,i){setRow(i,v==null?R1[i]:v,i===2?'used':i===3?'win':null,v==null?null:R1[i]);});badge(2,1);badge(3,2);round.textContent='Round 2 · gain over context + #1';cov(94,false);}
+    function scoreAnim(){resetScores();
+      later(function(){round.textContent='Round 1 · gain over the context';R1.forEach(function(v,i){setRow(i,v);});},150);
+      later(function(){setRow(2,R1[2],'win');badge(2,1);cov(85,true);},1150);
+      later(function(){round.textContent='Round 2 · gain over context + #1';setRow(2,R1[2],'used');R2.forEach(function(v,i){if(v!=null)setRow(i,v,null,R1[i]);});},2150);
+      later(function(){setRow(3,R2[3],'win',R1[3]);badge(3,2);cov(94,true);},3150);}
+    function fill(slot,src){slot.innerHTML='<img src="'+src+'" alt="Retrieved frame">';slot.classList.add('full');}
+    function fly(from,to,src,delay){
+      later(function(){
+        var a=from.getBoundingClientRect(),b=to.getBoundingClientRect(),c=root.getBoundingClientRect();
+        if(REDUCED||!a.width){fill(to,src);return;}
+        var f=h('img','pp-fly');f.src=src;f.style.left=(a.left-c.left)+'px';f.style.top=(a.top-c.top)+'px';f.style.width=a.width+'px';f.style.height=a.height+'px';root.appendChild(f);
+        f.getBoundingClientRect();f.style.transform='translate('+(b.left-a.left)+'px,'+(b.top-a.top)+'px) scale('+(b.width/a.width)+')';
+        later(function(){fill(to,src);f.remove();},760);},delay);}
+    function go(k,animate){cur=k;root.dataset.step=k;
+      steps.querySelectorAll('button').forEach(function(b,i){b.setAttribute('aria-pressed',String(i+1===k));b.classList.toggle('done',i+1<k);});
+      cap.innerHTML=CAP[k];
+      var slots=root.querySelectorAll('.slot');
+      if(k<3)slots.forEach(function(s){s.innerHTML='';s.classList.remove('full');});
+      if(k<2)resetScores();else if(k===2&&animate)scoreAnim();else scoreFinal();
+      if(k>=3&&!slots[0].classList.contains('full')){
+        if(animate&&k===3){fly(hist[2],slots[0],I('p_h3'),0);fly(hist[3],slots[1],I('p_h4'),140);}
+        else{fill(slots[0],I('p_h3'));fill(slots[1],I('p_h4'));}}
+    }
+    function run(){clear();go(0);[[1,350],[2,1900],[3,5900],[4,7300]].forEach(function(s){later(function(){go(s[0],true);},s[1]);});}
+    root.querySelector('.pp-replay').onclick=run;
+    root.querySelector('.pp-link').addEventListener('click',function(){var st=document.querySelector('[data-viz=stepper]');if(st)st.scrollIntoView({behavior:REDUCED?'auto':'smooth',block:'center'});});
+    root.querySelectorAll('[data-tip]').forEach(function(n){
+      n.addEventListener('pointerenter',function(){cap.innerHTML='<span class="pp-tipcap">'+TIP[+n.dataset.tip]+'</span>';});
+      n.addEventListener('pointerleave',function(){cap.innerHTML=CAP[cur];});});
+    go(0);
+    if(REDUCED)go(4,false);else once(root,function(a){if(a)run();else go(4,false);},0.45);
+  }
+
+  var R={latency:latency,budget:budget,bars:bars,plugin:plugin,ablate:ablate,rollout:rollout,stepper:stepper,compare:compare,scrub:scrub,pipeline:pipeline};
+  document.querySelectorAll('details.more').forEach(function(d){d.addEventListener('toggle',function(){if(d.open)window.dispatchEvent(new Event('resize'));});});
+  // highlight the section in view in the top nav
+  (function(){
+    var links=[].slice.call(document.querySelectorAll('nav.top .links a[href^="#"]'));
+    var secs=links.map(function(a){return document.getElementById(a.getAttribute('href').slice(1));});
+    var cur=-1, ticking=false;
+    function update(){ticking=false;
+      var y=window.innerHeight*0.35, k=-1;
+      secs.forEach(function(s,i){if(s&&s.getBoundingClientRect().top<=y)k=i;});
+      if(window.innerHeight+window.scrollY>=document.documentElement.scrollHeight-4)k=secs.length-1;
+      if(k===cur)return; cur=k;
+      links.forEach(function(a,i){var on=i===k;a.classList.toggle('on',on);if(on)a.setAttribute('aria-current','true');else a.removeAttribute('aria-current');});}
+    window.addEventListener('scroll',function(){if(!ticking){ticking=true;requestAnimationFrame(update);}},{passive:true});
+    window.addEventListener('resize',update);
+    document.querySelectorAll('details.more').forEach(function(d){d.addEventListener('toggle',update);});
+    update();
+  })();
+  document.querySelectorAll('[data-viz]').forEach(function(n){try{R[n.dataset.viz](n);}catch(e){console.error(e);}});
+})();
+</script>
+</body>
+</html>

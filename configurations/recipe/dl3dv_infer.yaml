@@ -1,0 +1,17 @@
+# @package _global_
+dataset:
+  context_length: 2
+  frame_skip: 1
+  n_frames: 300
+  fixed_validation: true
+  fixed_validation_start_frame: 0
+algorithm:
+  backbone:
+    use_memory_qk_norm: true
+  tasks:
+    prediction:
+      sliding_context_len: 2
+      given_frames: 200
+  logging:
+    concat_gt_vis: true
+    gt_border_width: 2

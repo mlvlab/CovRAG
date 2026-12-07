@@ -1,0 +1,18 @@
+defaults:
+  - base_dataset
+
+save_dir: ???
+data_mean: "data/${dataset.name}/data_mean.npy"
+data_std: "data/${dataset.name}/data_std.npy"
+resolution: 128
+observation_shape: [3, "${dataset.resolution}", "${dataset.resolution}"]
+max_frames: 32 # Backbone temporal window
+n_frames: ${dataset.max_frames} # Number of frames to be used for generating videos
+context_length: 4
+frame_skip: 1 # Stride for sampling frames
+filter_min_len: null # Minimum validation length in source frames. Defaults to the length of the sampled clip.
+external_cond_dim: 0 # Dimension of external conditioning, 0 if no external conditioning
+external_cond_stack: false # Whether to stack external conditioning across skipped frames
+external_cond_processing: null
+subdataset_size: null
+num_eval_videos: null # Caps the deterministic evaluation sample.
